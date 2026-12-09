@@ -1,0 +1,22 @@
+[
+  {
+    "id": "00000000-0000-0000-0000-000000000003",
+    "event_id": "00000000-0000-0000-0000-000000000001",
+    "display_name": "Demo responder (synthetic)",
+    "roles": [
+      "medical_responder"
+    ],
+    "qualifications": [
+      "first_aid"
+    ],
+    "status": "available",
+    "location": {
+      "zone_id": "00000000-0000-0000-0000-000000000002",
+      "coordinates": null,
+      "observed_at": "2026-12-09T12:00:00Z",
+      "accuracy_m": null,
+      "source": "manual"
+    },
+    "version": 1
+  }
+]

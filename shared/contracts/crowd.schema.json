@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentra.example/contracts/crowd.schema.json",
+  "title": "crowd",
+  "description": "Proposed v0.1 integration contract; not an implemented service.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "zone_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "observed_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "target_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "horizon_minutes": {
+      "enum": [
+        5,
+        10,
+        15
+      ]
+    },
+    "estimated_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "capacity": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "uncertainty": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "source": {
+      "enum": [
+        "synthetic",
+        "staff_observation",
+        "access_counter",
+        "authorized_sensor"
+      ]
+    },
+    "quality": {
+      "enum": [
+        "known",
+        "stale",
+        "unknown"
+      ]
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "simulation": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "event_id",
+    "zone_id",
+    "observed_at",
+    "target_at",
+    "horizon_minutes",
+    "estimated_count",
+    "capacity",
+    "uncertainty",
+    "source",
+    "quality",
+    "model_version",
+    "simulation"
+  ]
+}
