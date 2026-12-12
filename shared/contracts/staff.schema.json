@@ -29,7 +29,13 @@
           "logistics",
           "supervisor",
           "commander",
-          "administrator"
+          "administrator",
+          "stage_manager",
+          "sound_engineer",
+          "lighting_operator",
+          "screen_operator",
+          "safety_officer",
+          "security_chief"
         ]
       }
     },
