@@ -1,0 +1,127 @@
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Sentra.Api.Data;
+using Sentra.Api.Domain;
+
+namespace Sentra.Api.Auth;
+
+/// Supabase access tokens (M2-05). Role comes from the `app_role` claim that the Supabase access-token hook adds
+/// (apps/web/supabase/schema.sql); without it the caller is a volunteer.
+public static class SupabaseAuth
+{
+    public const string AdminPolicy = "admin";
+
+    public static void AddSupabaseAuth(this WebApplicationBuilder b)
+    {
+        var url = b.Configuration["Supabase:Url"]?.TrimEnd('/');
+        var secret = b.Configuration["Supabase:JwtSecret"]; // legacy HS256 projects and tests
+        if (string.IsNullOrEmpty(url) && string.IsNullOrEmpty(secret))
+            throw new InvalidOperationException("Set Supabase:Url (or Supabase:JwtSecret for legacy projects). See backend/README.md.");
+
+        b.Services.AddSingleton<JwksCache>();
+        b.Services.AddHostedService(sp => sp.GetRequiredService<JwksCache>());
+        b.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+        b.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<JwksCache>((o, jwks) =>
+        {
+            o.MapInboundClaims = false;
+            o.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = !string.IsNullOrEmpty(url),
+                ValidIssuer = $"{url}/auth/v1",
+                ValidAudience = "authenticated",
+                ClockSkew = TimeSpan.FromSeconds(60),
+                NameClaimType = "sub",
+                IssuerSigningKeyResolver = (_, _, kid, _) =>
+                    !string.IsNullOrEmpty(secret) ? new SecurityKey[] { new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) } : jwks.Keys(kid),
+            };
+            // SignalR sends the token in the query string on WebSocket connections
+            o.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = ctx =>
+                {
+                    var token = ctx.Request.Query["access_token"];
+                    if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs")) ctx.Token = token;
+                    return Task.CompletedTask;
+                },
+            };
+        });
+        b.Services.AddAuthorizationBuilder()
+            .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(AdminPolicy, p => p.RequireClaim("app_role", "admin"));
+        b.Services.AddScoped<CurrentUser>();
+    }
+}
+
+/// Supabase signing keys, kept on disk so the hub keeps validating tokens with no internet (offline-first).
+public sealed class JwksCache(IConfiguration cfg, IHttpClientFactory http, ILogger<JwksCache> log) : BackgroundService
+{
+    private readonly string? _url = cfg["Supabase:Url"]?.TrimEnd('/');
+    private readonly string _file = cfg["Supabase:JwksCacheFile"] ?? Path.Combine(AppContext.BaseDirectory, "data", "supabase-jwks.json");
+    private volatile JsonWebKeySet? _set;
+
+    public IEnumerable<SecurityKey> Keys(string? kid)
+    {
+        _set ??= Load();
+        var keys = _set?.GetSigningKeys() ?? [];
+        return kid is null ? keys : keys.Where(k => k.KeyId == kid);
+    }
+
+    private JsonWebKeySet? Load() => File.Exists(_file) ? new JsonWebKeySet(File.ReadAllText(_file)) : null;
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        if (string.IsNullOrEmpty(_url) || !string.IsNullOrEmpty(cfg["Supabase:JwtSecret"])) return;
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                var json = await http.CreateClient().GetStringAsync($"{_url}/auth/v1/.well-known/jwks.json", stop);
+                _set = new JsonWebKeySet(json);
+                Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+                await File.WriteAllTextAsync(_file, json, stop);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _set ??= Load();
+                log.LogWarning("Supabase keys not refreshed ({Reason}); using the cached copy: {Have}", e.Message, _set is not null);
+            }
+            await Task.Delay(TimeSpan.FromHours(6), stop);
+        }
+    }
+}
+
+/// The caller, their role and their staff record in an event.
+public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfiguration cfg)
+{
+    /// set by the SignalR hub, where the HTTP context is not reliable
+    public ClaimsPrincipal? Principal { get; set; }
+    private ClaimsPrincipal P => Principal ?? http.HttpContext!.User;
+    public string Id => P.FindFirstValue("sub") ?? throw new InvalidOperationException("No subject.");
+    public string? Email => P.FindFirstValue("email");
+    public AppRole Role => P.FindFirstValue("app_role") == "admin" ? AppRole.Admin : AppRole.Volunteer;
+    public bool IsAdmin => Role == AppRole.Admin;
+
+    /// Staff record of this account in the event. First use links it by email (accounts are matched case-insensitively).
+    public async Task<Staff?> StaffIn(Guid eventId)
+    {
+        var id = Id;
+        var s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == id);
+        if (s is not null || Email is not { } email) return s;
+        var lower = email.ToLowerInvariant();
+        s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == null && x.Email == lower);
+        // demo only: the demo staff have no emails, so the first admin to sign in becomes the demo supervisor
+        if (s is null && IsAdmin && cfg.GetValue("Sentra:Demo", false))
+            s = (await db.Staff.Where(x => x.EventId == eventId && x.UserId == null).ToListAsync()).FirstOrDefault(x => x.Roles.Contains("supervisor"));
+        if (s is null) return null;
+        s.UserId = id;
+        await db.SaveChangesAsync();
+        return s;
+    }
+
+    /// Admins see every event; others only events where they are staff (M2-22 isolation).
+    public async Task<bool> CanAccess(Guid eventId) => await db.Events.AnyAsync(e => e.Id == eventId) && (IsAdmin || await StaffIn(eventId) is not null);
+}

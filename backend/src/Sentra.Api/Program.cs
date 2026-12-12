@@ -1,0 +1,66 @@
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Sentra.Api.Auth;
+using Sentra.Api.Contracts;
+using Sentra.Api.Data;
+using Sentra.Api.Endpoints;
+using Sentra.Api.Realtime;
+using Sentra.Api.Services;
+
+var builder = WebApplication.CreateBuilder(args);
+// secrets stay out of git: appsettings.Local.json (ignored) or environment variables such as Supabase__Url
+builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: false).AddEnvironmentVariables();
+
+var dbPath = builder.Configuration.GetConnectionString("Sentra") ?? $"Data Source={Path.Combine(AppContext.BaseDirectory, "data", "sentra.db")}";
+Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "data"));
+builder.Services.AddDbContext<SentraDb>(o => o.UseSqlite(dbPath));
+builder.Services.Configure<JsonOptions>(o => Json.Configure(o.SerializerOptions));
+builder.Services.AddSignalR().AddJsonProtocol(o => Json.Configure(o.PayloadSerializerOptions));
+builder.Services.AddHttpContextAccessor();
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = true); // so bad bodies get the Error shape below
+builder.Services.AddHttpClient();
+builder.Services.AddHttpClient<AiClient>(c =>
+{
+    c.BaseAddress = new Uri((builder.Configuration["Ai:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
+    c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ai:TimeoutSeconds", 3.0));
+});
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<Notifier>();
+builder.Services.AddScoped<Incidents>();
+builder.Services.AddScoped<Idempotency>();
+builder.Services.AddScoped<Gateway>();
+builder.Services.AddSingleton<AiQueue>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AiQueue>());
+builder.Services.AddHostedService<EscalationEngine>();
+builder.AddSupabaseAuth();
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173", "http://localhost:5199"])
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+
+var app = builder.Build();
+
+// malformed JSON, unknown or missing fields → 400 in the contract's Error shape
+app.UseExceptionHandler(e => e.Run(async ctx =>
+{
+    var ex = ctx.Features.Get<IExceptionHandlerFeature>()?.Error;
+    var bad = ex is BadHttpRequestException or System.Text.Json.JsonException;
+    ctx.Response.StatusCode = bad ? 400 : 500;
+    await ctx.Response.WriteAsJsonAsync(new ErrorDto(bad ? "bad_request" : "server_error", bad ? (ex!.InnerException ?? ex).Message : "Unexpected error. See the hub log."), Json.Options);
+}));
+app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<SentraDb>();
+    await db.Database.MigrateAsync();
+    if (app.Configuration.GetValue("Sentra:Demo", false)) await DemoSeed.Run(db, DateTime.UtcNow);
+}
+
+Api.Map(app);
+app.MapHub<OperationsHub>("/hubs/operations");
+app.Run();
+
+public partial class Program { }
