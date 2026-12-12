@@ -1,5 +1,7 @@
 package app.sentra.mobile.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,15 +29,32 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.sentra.mobile.data.gateway.BleGatewayTransport
+import app.sentra.mobile.data.gateway.TransportMode
 import app.sentra.mobile.data.model.DemoData
 import app.sentra.mobile.ui.shortLocal
 import java.time.Instant
+
+@Composable
+private fun ModeOption(selected: Boolean, title: String, detail: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = selected, onClick = onClick)
+        Column {
+            Text(title)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -46,7 +65,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Setări hub") },
+                title = { Text("Setări conexiune") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi") }
                 },
@@ -62,14 +81,36 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                "Test etapa 2: telefonul trimite mesajele direct la hub prin Wi-Fi, fără Raspberry Pi. " +
-                    "Telefonul și laptopul cu hub-ul trebuie să fie în aceeași rețea.",
-                style = MaterialTheme.typography.bodySmall,
+            Text("Cum pleacă mesajele", style = MaterialTheme.typography.titleSmall)
+            ModeOption(
+                selected = s.mode == TransportMode.BLE,
+                title = "Bluetooth prin gateway (Raspberry Pi)",
+                detail = "Fără internet. Gateway-ul trebuie să fie la câțiva metri.",
+                onClick = { viewModel.onMode(TransportMode.BLE) },
             )
+            ModeOption(
+                selected = s.mode == TransportMode.WIFI,
+                title = "Wi-Fi direct la hub (test)",
+                detail = "Telefonul și laptopul cu hub-ul în aceeași rețea.",
+                onClick = { viewModel.onMode(TransportMode.WIFI) },
+            )
+            if (s.mode == TransportMode.BLE) {
+                val context = LocalContext.current
+                var granted by remember { mutableStateOf(BleGatewayTransport.hasPermissions(context)) }
+                val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+                    granted = result.values.all { it }
+                }
+                if (granted) {
+                    Text("Permisiuni Bluetooth: acordate", color = MaterialTheme.colorScheme.primary)
+                } else {
+                    Button(onClick = { launcher.launch(BleGatewayTransport.requiredPermissions) }) { Text("Permite Bluetooth") }
+                }
+            }
+
+            HorizontalDivider()
             OutlinedTextField(
                 value = s.hubUrl, onValueChange = viewModel::onHubUrl, modifier = Modifier.fillMaxWidth(),
-                label = { Text("Adresa hub") }, placeholder = { Text("http://192.168.1.20:5080") }, singleLine = true,
+                label = { Text(if (s.mode == TransportMode.WIFI) "Adresa hub" else "Adresa hub (doar pentru Wi-Fi și test conexiune)") }, placeholder = { Text("http://192.168.1.20:5080") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             )
             OutlinedTextField(
@@ -103,7 +144,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             s.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
 
             HorizontalDivider()
-            Text("Ultimul răspuns de la hub", style = MaterialTheme.typography.titleSmall)
+            Text("Ultimul răspuns (gateway sau hub)", style = MaterialTheme.typography.titleSmall)
             Text(
                 last?.let { "${it.at.shortLocal(Instant.now())} · ${it.text}" } ?: "Nimic trimis încă.",
                 color = if (last?.ok == false) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,

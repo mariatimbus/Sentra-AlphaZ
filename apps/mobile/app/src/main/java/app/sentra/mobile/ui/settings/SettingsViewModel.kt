@@ -3,8 +3,10 @@ package app.sentra.mobile.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.sentra.mobile.data.gateway.GatewaySettings
+import app.sentra.mobile.data.gateway.GatewayStatus
 import app.sentra.mobile.data.gateway.HttpGatewayTransport
 import app.sentra.mobile.data.gateway.HubResult
+import app.sentra.mobile.data.gateway.TransportMode
 import app.sentra.mobile.data.model.DemoData
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SettingsState(
+    val mode: TransportMode = TransportMode.BLE,
     val hubUrl: String = "",
     val keyId: String = "",
     val keyInput: String = "",
@@ -28,15 +31,17 @@ data class SettingsState(
 class SettingsViewModel(
     private val settings: GatewaySettings,
     private val transport: HttpGatewayTransport,
+    status: GatewayStatus,
     activeStaffId: String,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
-    val lastHubResult: StateFlow<HubResult?> = transport.last
+    val lastHubResult: StateFlow<HubResult?> = status.last
 
     init {
         val c = settings.load()
         _state.value = SettingsState(
+            mode = c.mode,
             hubUrl = c.hubUrl,
             keyId = c.keyId,
             hasKey = c.hasKey,
@@ -45,6 +50,7 @@ class SettingsViewModel(
         )
     }
 
+    fun onMode(m: TransportMode) = _state.update { it.copy(mode = m, message = null) }
     fun onHubUrl(v: String) = _state.update { it.copy(hubUrl = v, message = null) }
     fun onKeyId(v: String) = _state.update { it.copy(keyId = v, message = null) }
     fun onKey(v: String) = _state.update { it.copy(keyInput = v, message = null) }
@@ -53,11 +59,11 @@ class SettingsViewModel(
     fun save() {
         val s = _state.value
         val url = s.hubUrl.trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        if (s.mode == TransportMode.WIFI && !url.startsWith("http://") && !url.startsWith("https://")) {
             _state.update { it.copy(message = "Adresa trebuie să înceapă cu http://, de ex. http://192.168.1.20:5080") }
             return
         }
-        runCatching { settings.save(url, s.keyId, s.staffId, s.keyInput) }
+        runCatching { settings.save(s.mode, url, s.keyId, s.staffId, s.keyInput) }
             .onSuccess {
                 _state.update {
                     it.copy(

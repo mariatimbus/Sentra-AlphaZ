@@ -1,13 +1,9 @@
 package app.sentra.mobile.data.gateway
 
-import android.util.Log
 import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.IOException
@@ -15,21 +11,20 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
-/** Ultimul răspuns de la hub, afișat în Setări ca să se vadă de ce a eșuat un mesaj. */
-data class HubResult(val at: Instant, val text: String, val ok: Boolean)
-
 /**
  * Etapa 2 de test: telefonul trimite envelope-uri semnate direct la hub prin Wi-Fi,
  * fără Raspberry Pi. Același format va merge prin BLE către Pi în etapa 3.
  */
-class HttpGatewayTransport(private val settings: GatewaySettings, private val gatewayId: String) : MessageTransport {
-    private val _last = MutableStateFlow<HubResult?>(null)
-    val last: StateFlow<HubResult?> = _last.asStateFlow()
+class HttpGatewayTransport(
+    private val settings: GatewaySettings,
+    private val gatewayId: String,
+    private val status: GatewayStatus,
+) : MessageTransport {
 
     override suspend fun send(message: ChatMessage): SendOutcome {
         val config = settings.load()
         val signer = settings.signer()
-        if (!config.isComplete || signer == null) return SendOutcome.NO_PATH
+        if (config.hubUrl.isBlank() || !config.hasKey || signer == null) return SendOutcome.NO_PATH
 
         val envelope = Envelope.forChatMessage(message, config.keyId).signedWith(signer)
         return withContext(Dispatchers.IO) {
@@ -69,7 +64,7 @@ class HttpGatewayTransport(private val settings: GatewaySettings, private val ga
             HubResult(Instant.now(), "HTTP $code $body".take(200), code in 200..299)
         } catch (e: Exception) {
             HubResult(Instant.now(), "hub inaccesibil: ${e.message}", false)
-        }.also { _last.value = it }
+        }.also { status.report(it.text, it.ok) }
     }
 
     private fun post(url: String, json: String): Pair<Int, String> {
@@ -90,12 +85,5 @@ class HttpGatewayTransport(private val settings: GatewaySettings, private val ga
         }
     }
 
-    private fun report(text: String, ok: Boolean) {
-        Log.i(TAG, text)
-        _last.value = HubResult(Instant.now(), text, ok)
-    }
-
-    private companion object {
-        const val TAG = "SentraGateway"
-    }
+    private fun report(text: String, ok: Boolean) = status.report(text, ok)
 }

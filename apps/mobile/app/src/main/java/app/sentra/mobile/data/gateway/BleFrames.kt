@@ -1,0 +1,24 @@
+package app.sentra.mobile.data.gateway
+
+import java.util.UUID
+
+/** shared/protocols/ble-gateway.md */
+object BleGateway {
+    val SERVICE: UUID = UUID.fromString("39530001-996d-4089-838b-bbf647d690c1")
+    val INBOX: UUID = UUID.fromString("39530002-996d-4089-838b-bbf647d690c1")
+    val RESULT: UUID = UUID.fromString("39530003-996d-4089-838b-bbf647d690c1")
+    val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+    const val HEADER = 4
+
+    /** Cadre [transfer_id:u16][index:u8][count:u8][bucată]; fiecare încape într-o scriere la MTU-ul dat. */
+    fun split(data: ByteArray, transferId: Int, mtu: Int): List<ByteArray> {
+        val size = mtu - 3 - HEADER
+        require(size > 0) { "MTU prea mic: $mtu" }
+        val count = (data.size + size - 1) / size
+        require(count in 1..255) { "Mesaj prea mare pentru BLE: ${data.size} bytes" }
+        return (0 until count).map { i ->
+            val slice = data.copyOfRange(i * size, minOf(data.size, (i + 1) * size))
+            byteArrayOf((transferId shr 8).toByte(), transferId.toByte(), i.toByte(), count.toByte()) + slice
+        }
+    }
+}
