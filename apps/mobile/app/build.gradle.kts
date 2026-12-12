@@ -58,4 +58,6 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    // org.json real în testele JVM (pe Android e inclus în platformă)
+    testImplementation(libs.org.json)
 }

@@ -9,13 +9,27 @@ import app.sentra.mobile.data.model.DemoData
 import app.sentra.mobile.data.model.MAX_BODY_LENGTH
 import app.sentra.mobile.data.model.Priority
 import app.sentra.mobile.data.model.StaffMember
+import app.sentra.mobile.data.model.canMoveTo
 import app.sentra.mobile.data.model.defaultTtl
+import app.sentra.mobile.data.model.retryDelay
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Clock
+import java.time.Duration
 import java.util.UUID
+
+/** Rezultatul primirii unui mesaj din mesh. */
+enum class ReceiveResult {
+    NEW,
+    /** Același mesaj deja salvat: ignorat. */
+    DUPLICATE,
+    /** Același (event_id, id), dar alt conținut: păstrăm originalul și nu acceptăm copia. */
+    CONFLICT,
+}
 
 class ChatRepository(
     private val dao: MessageDao,
@@ -24,6 +38,10 @@ class ChatRepository(
     private val eventId: String = DemoData.EVENT_ID,
     private val clock: Clock = Clock.systemUTC(),
 ) {
+    /** Mesajele aflate acum într-o încercare de trimitere: împiedică două trimiteri simultane ale aceluiași mesaj. */
+    private val inFlight = mutableSetOf<String>()
+    private val inFlightLock = Mutex()
+
     fun observeAll(): Flow<List<ChatMessage>> =
         dao.observeEvent(eventId).map { list -> list.map { it.toModel() } }
 
@@ -35,7 +53,7 @@ class ChatRepository(
         return source.map { list -> list.map { it.toModel() } }
     }
 
-    /** Persistă mesajul ca `queued` înainte de orice trimitere, apoi încearcă transportul. */
+    /** Persistă mesajul ca `queued` (acceptare locală) înainte de orice trimitere, apoi încearcă transportul. */
     suspend fun send(conversation: ConversationRef, body: String, priority: Priority): ChatMessage {
         val text = body.trim()
         require(text.isNotEmpty() && text.length <= MAX_BODY_LENGTH) { "Mesajul trebuie să aibă 1–$MAX_BODY_LENGTH caractere." }
@@ -53,30 +71,32 @@ class ChatRepository(
             deliveryState = DeliveryState.QUEUED,
         )
         dao.insert(MessageEntity.from(message))
-        attempt(message)
+        attempt(listOf(message))
         return message
     }
 
-    /** Reîncearcă coada în ordinea priorității (apelat când apare o cale nouă). */
-    suspend fun flushOutbox() {
+    /**
+     * Trimite mesajele din coadă a căror reîncercare e scadentă, în ordinea priorității.
+     * Rulează la pornirea aplicației (recuperare după restart) și periodic. Întoarce câte mesaje a încercat.
+     */
+    suspend fun flushOutbox(): Int {
         val now = clock.instant()
-        for (entity in dao.outbox(me.id)) {
-            val message = entity.toModel()
-            if (now.isAfter(message.expiresAt)) {
-                dao.updateState(eventId, message.id, DeliveryState.EXPIRED)
-            } else {
-                attempt(message)
-            }
-        }
+        val due = dao.dueOutbox(eventId, me.id, now, BATCH_LIMIT).map { it.toModel() }
+        val (expired, live) = due.partition { now.isAfter(it.expiresAt) }
+        expired.forEach { transition(it.id, DeliveryState.EXPIRED, lastError = "expired_before_send") }
+        attempt(live)
+        return live.size
     }
 
-    /** Mesaj primit din mesh. Întoarce false dacă era duplicat. */
-    suspend fun receive(message: ChatMessage): Boolean =
-        dao.insert(MessageEntity.from(message)) != -1L
+    /** Mesaj primit din mesh, deduplicat după (event_id, id), cu detectarea conflictelor de conținut. */
+    suspend fun receive(message: ChatMessage): ReceiveResult {
+        if (dao.insert(MessageEntity.from(message)) != -1L) return ReceiveResult.NEW
+        val existing = dao.get(message.eventId, message.id)?.toModel() ?: return ReceiveResult.DUPLICATE
+        return if (existing.sameContentAs(message)) ReceiveResult.DUPLICATE else ReceiveResult.CONFLICT
+    }
 
-    /** Aplicat la ACK de la destinație (M1-08). */
-    suspend fun markState(messageId: String, state: DeliveryState) =
-        dao.updateState(eventId, messageId, state)
+    /** Aplicat la ACK de la destinație (M1-08). Tranzițiile înapoi sunt ignorate. */
+    suspend fun markState(messageId: String, state: DeliveryState): Boolean = transition(messageId, state)
 
     suspend fun seedIfEmpty() {
         if (dao.count() == 0) {
@@ -84,11 +104,51 @@ class ChatRepository(
         }
     }
 
-    private suspend fun attempt(message: ChatMessage) {
-        when (transport.send(message)) {
-            SendOutcome.NO_PATH -> Unit // rămâne queued
-            SendOutcome.RELAYED -> dao.updateState(eventId, message.id, DeliveryState.RELAYED)
-            SendOutcome.FAILED -> dao.updateState(eventId, message.id, DeliveryState.FAILED)
+    /** Păstrare: șterge mesajele încheiate mai vechi de RETENTION. Mesajele în așteptare nu se șterg. */
+    suspend fun applyRetention(): Int = dao.deleteFinishedBefore(eventId, clock.instant().minus(RETENTION))
+
+    private suspend fun attempt(messages: List<ChatMessage>) {
+        val claimed = inFlightLock.withLock { messages.filter { inFlight.add(it.id) } }
+        if (claimed.isEmpty()) return
+        try {
+            val outcomes = runCatching { transport.sendBatch(claimed) }.getOrElse { e ->
+                claimed.associate { it.id to SendOutcome.Retry("transport_error: ${e.message ?: e::class.simpleName}") }
+            }
+            for (message in claimed) {
+                apply(message, outcomes[message.id] ?: SendOutcome.Retry("no_result"))
+            }
+        } finally {
+            inFlightLock.withLock { claimed.forEach { inFlight.remove(it.id) } }
         }
+    }
+
+    private suspend fun apply(message: ChatMessage, outcome: SendOutcome) {
+        when (outcome) {
+            is SendOutcome.Relayed -> transition(message.id, DeliveryState.RELAYED, hubPersisted = outcome.hubPersisted)
+            is SendOutcome.Rejected -> transition(message.id, DeliveryState.FAILED, lastError = outcome.reason)
+            is SendOutcome.Retry -> {
+                val attempts = message.attempts + 1
+                dao.scheduleRetry(eventId, message.id, attempts, clock.instant().plus(retryDelay(attempts)), outcome.reason)
+            }
+        }
+    }
+
+    /** Schimbă starea doar înainte (canMoveTo); întoarce false dacă tranziția nu e permisă. */
+    private suspend fun transition(
+        messageId: String,
+        next: DeliveryState,
+        hubPersisted: Boolean = false,
+        lastError: String? = null,
+    ): Boolean {
+        val current = dao.get(eventId, messageId) ?: return false
+        if (!current.deliveryState.canMoveTo(next)) return false
+        dao.setState(eventId, messageId, next, hubPersisted, lastError)
+        return true
+    }
+
+    companion object {
+        /** gateway.md: cel mult 200 de envelope-uri per cerere. */
+        const val BATCH_LIMIT = 200
+        val RETENTION: Duration = Duration.ofDays(7)
     }
 }

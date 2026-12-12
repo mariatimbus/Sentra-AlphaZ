@@ -48,7 +48,19 @@ data class ChatMessage(
     val createdAt: Instant,
     val expiresAt: Instant,
     val deliveryState: DeliveryState,
+    /** Câmpuri locale ale telefonului, nu fac parte din contractul Message. */
+    val attempts: Int = 0,
+    val nextAttemptAt: Instant = Instant.EPOCH,
+    /** Hub-ul a confirmat că l-a salvat (accepted/duplicate). Distinct de „predat unui releu” și de „livrat destinatarului”. */
+    val hubPersisted: Boolean = false,
+    val lastError: String? = null,
 ) {
+    /** Același mesaj (aceleași câmpuri de contract), indiferent de starea locală. Folosit la detectarea conflictelor de ID. */
+    fun sameContentAs(other: ChatMessage): Boolean =
+        id == other.id && eventId == other.eventId && senderId == other.senderId && channelId == other.channelId &&
+            recipientId == other.recipientId && body == other.body && priority == other.priority &&
+            createdAt == other.createdAt && expiresAt == other.expiresAt
+
     /**
      * Starea afișată. Un mesaj încă nelivrat după expires_at este arătat ca expirat;
      * nu afișăm niciodată livrare dedusă din retransmitere.
@@ -73,3 +85,21 @@ fun defaultTtl(priority: Priority): Duration = when (priority) {
 }
 
 const val MAX_BODY_LENGTH = 2000
+
+/**
+ * Tranzițiile permise ale stării de livrare: doar înainte.
+ * queued → relayed → delivered → read; expired și failed sunt finale (nu „reînvie” fără o regulă explicită).
+ */
+fun DeliveryState.canMoveTo(next: DeliveryState): Boolean {
+    if (this == next) return false
+    return when (this) {
+        DeliveryState.EXPIRED, DeliveryState.FAILED, DeliveryState.READ -> false
+        DeliveryState.QUEUED -> true
+        DeliveryState.RELAYED -> next in setOf(DeliveryState.DELIVERED, DeliveryState.READ, DeliveryState.EXPIRED)
+        DeliveryState.DELIVERED -> next == DeliveryState.READ
+    }
+}
+
+/** Backoff exponențial pentru reîncercări: 5 s, 10 s, 20 s… plafonat la 5 minute. Mesajul rămâne limitat de expires_at. */
+fun retryDelay(attempts: Int): Duration =
+    Duration.ofSeconds(minOf(300L, 5L shl (attempts - 1).coerceIn(0, 6)))

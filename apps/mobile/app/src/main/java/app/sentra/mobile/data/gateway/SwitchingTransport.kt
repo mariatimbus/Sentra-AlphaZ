@@ -14,4 +14,9 @@ class SwitchingTransport(
         TransportMode.BLE -> ble.send(message)
         TransportMode.WIFI -> wifi.send(message)
     }
+
+    override suspend fun sendBatch(messages: List<ChatMessage>): Map<String, SendOutcome> = when (settings.load().mode) {
+        TransportMode.BLE -> ble.sendBatch(messages)
+        TransportMode.WIFI -> wifi.sendBatch(messages)
+    }
 }

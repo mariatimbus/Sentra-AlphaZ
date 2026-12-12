@@ -24,8 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sentra.mobile.data.model.ConversationRef
 import app.sentra.mobile.data.model.Priority
-import app.sentra.mobile.ui.label
 import app.sentra.mobile.ui.shortLocal
+import app.sentra.mobile.ui.statusLabel
 import app.sentra.mobile.ui.theme.color
 import java.time.Instant
 
@@ -92,7 +92,7 @@ private fun ConversationItem(row: ConversationRow, now: Instant, onClick: () -> 
         trailingContent = if (last == null) null else {
             {
                 Text(
-                    "${last.effectiveState(now).label()} · ${last.createdAt.shortLocal(now)}",
+                    "${last.statusLabel(now)} · ${last.createdAt.shortLocal(now)}",
                     style = MaterialTheme.typography.labelSmall,
                 )
             }

@@ -42,17 +42,21 @@ class SentraApp : Application() {
         val db = SentraDatabase.create(this)
         chatRepository = ChatRepository(db.messageDao(), transport, me)
 
-        appScope.launch { chatRepository.seedIfEmpty() }
-        // Store-and-forward: reîncearcă periodic mesajele rămase în coadă (gateway departe, hub oprit, Wi-Fi pierdut).
+        appScope.launch {
+            chatRepository.seedIfEmpty()
+            runCatching { chatRepository.applyRetention() }
+        }
+        // Store-and-forward: verifică des coada, dar fiecare mesaj e reîncercat doar când îi vine rândul (backoff).
+        // Prima verificare e imediată, ca mesajele rămase după un restart să plece fără să aștepte.
         appScope.launch {
             while (true) {
-                delay(RETRY_INTERVAL_MS)
                 if (gatewaySettings.load().isComplete) runCatching { chatRepository.flushOutbox() }
+                delay(OUTBOX_TICK_MS)
             }
         }
     }
 
     private companion object {
-        const val RETRY_INTERVAL_MS = 15_000L
+        const val OUTBOX_TICK_MS = 5_000L
     }
 }
