@@ -6,7 +6,7 @@ import { uuid } from './uuid'
 import { setChat, ME, type ApiChannel } from './data/chat'
 import { EVENT_ID, zoneById } from './data/venue'
 import { locationOf, type Action, type State } from './store'
-import type { AiAnalysis, CrowdForecast, Incident, Message, Staff, TimelineEntry } from './types'
+import type { AiAnalysis, CrowdForecast, Incident, Message, RedCard, Staff, TimelineEntry } from './types'
 
 const apiSetting = (import.meta.env.VITE_API_URL as string | undefined)?.trim()
 /** "auto": the hub on port 5080 of whatever host served this page, so phones and laptops on the LAN need no fixed IP */
@@ -73,18 +73,19 @@ export function useLive(s: State, d: Dispatch<Action>, on = true): Dispatch<Acti
 
     const load = async () => {
       try {
-        const [me, ev, incidents, staff, dms, crowd] = await Promise.all([
+        const [me, ev, incidents, staff, dms, crowd, redCards] = await Promise.all([
           call<{ staff: Staff | null }>(`/api/me?${q}`),
           call<{ channels: ApiChannel[] }>(`/api/events/${EVENT_ID}`),
           call<Incident[]>(`/api/incidents?${q}`),
           call<Staff[]>(`/api/staff?${q}`),
           call<Message[]>(`/api/messages/direct?${q}`),
           call<CrowdForecast[]>(`/api/crowd/forecasts?${q}`),
+          call<RedCard[]>(`/api/red-cards?${q}`).catch(() => []), // an older hub has no red cards; the rest must still load
         ])
         setChat(me.staff?.id ?? '', ev.channels)
         const inChannels = (await Promise.all(ev.channels.map((c) => call<Message[]>(`/api/channels/${c.id}/messages`)))).flat()
         const queued = ref.current.messages.filter((m) => m.sender_id === ME && m.delivery_state === 'queued')
-        d({ type: 'sync', incidents, staff, crowd, messages: [...inChannels, ...dms, ...queued] })
+        d({ type: 'sync', incidents, staff, crowd, redCards, messages: [...inChannels, ...dms, ...queued] })
         queued.forEach((m) => void post(m).catch(() => {}))
       } catch (e) {
         d({ type: 'fail', error: errorOf(e) })
@@ -96,6 +97,7 @@ export function useLive(s: State, d: Dispatch<Action>, on = true): Dispatch<Acti
     conn.on('StaffUpdated', (p: Staff) => d({ type: 'upsert', staff: [p] }))
     conn.on('MessageReceived', (m: Message) => d({ type: 'upsert', messages: [m] }))
     conn.on('AiAnalysisSuggested', (a: AiAnalysis) => d({ type: 'upsert', analyses: [a] }))
+    conn.on('RedCardUpdated', (c: RedCard) => d({ type: 'upsert', redCards: [c] }))
     conn.onreconnecting(() => d({ type: 'set_network', value: 'hub_lost' }))
     conn.onreconnected(() => void load())
     const start = async () => {
@@ -130,7 +132,13 @@ export function useLive(s: State, d: Dispatch<Action>, on = true): Dispatch<Acti
         } catch (e2) { fail(e2) }
       })
     }
+    const red = (path: string, body: object) => void call<RedCard>(`/api/red-cards${path}`, body).then((c) => d({ type: 'upsert', redCards: [c] }), fail)
     switch (a.type) {
+      // the hub takes who and when from the account and its own clock
+      case 'red_raise': return red('', { id: a.id, event_id: EVENT_ID, zone_id: a.zoneId, reason: a.reason.trim() || null })
+      case 'red_receipt': return red(`/${a.cardId}/receipt`, {})
+      case 'red_vote': return red(`/${a.cardId}/vote`, {})
+      case 'red_stand_down': return red(`/${a.cardId}/stand-down`, { reason: a.reason })
       case 'dispatch':
         if (!inc) return
         onIncident(inc, (i) => i.assignee_id === a.staffId && i.status === 'assigned' ? null

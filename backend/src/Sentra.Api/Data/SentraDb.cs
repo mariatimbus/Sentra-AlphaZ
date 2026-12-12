@@ -20,6 +20,8 @@ public class SentraDb(DbContextOptions<SentraDb> options) : DbContext(options)
     public DbSet<AiAnalysisRecord> AiAnalyses => Set<AiAnalysisRecord>();
     public DbSet<CrowdForecastRecord> CrowdForecasts => Set<CrowdForecastRecord>();
     public DbSet<OutboxEntry> Outbox => Set<OutboxEntry>();
+    public DbSet<RedCard> RedCards => Set<RedCard>();
+    public DbSet<RedCardAction> RedCardActions => Set<RedCardAction>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -31,6 +33,7 @@ public class SentraDb(DbContextOptions<SentraDb> options) : DbContext(options)
         b.Properties<StaffStatus>().HaveConversion<string>();
         b.Properties<DeliveryState>().HaveConversion<string>();
         b.Properties<LocationSource>().HaveConversion<string>();
+        b.Properties<RedCardStatus>().HaveConversion<string>();
     }
 
     protected override void OnModelCreating(ModelBuilder m)
@@ -67,6 +70,13 @@ public class SentraDb(DbContextOptions<SentraDb> options) : DbContext(options)
             e.HasIndex(x => x.IncidentId);
         });
         m.Entity<CrowdForecastRecord>().HasIndex(x => new { x.EventId, x.ZoneId, x.TargetAt });
+        m.Entity<RedCard>(e =>
+        {
+            e.Property(x => x.RecipientIds).HasConversion(list, listCmp);
+            e.HasIndex(x => new { x.EventId, x.RaisedAt });
+            e.Property(x => x.Version).IsConcurrencyToken(); // two votes at once: one is retried, so the quorum is never missed
+        });
+        m.Entity<RedCardAction>().HasIndex(x => new { x.CardId, x.StaffId, x.Kind }).IsUnique();
     }
 
     public class UtcConverter() : ValueConverter<DateTime, DateTime>(v => v.ToUniversalTime(), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
