@@ -1,6 +1,7 @@
 package app.sentra.mobile.data.gateway
 
 import android.content.Context
+import app.sentra.mobile.BuildConfig
 import android.security.keystore.KeyProperties
 import android.security.keystore.KeyProtection
 import java.security.KeyStore
@@ -27,6 +28,13 @@ data class GatewayConfig(
  */
 class GatewaySettings(context: Context) {
     private val prefs = context.getSharedPreferences("gateway", Context.MODE_PRIVATE)
+
+    init {
+        // Debug builds can ship a demo key (local.properties: sentra.gatewayKey) so testers don't type it.
+        if (BuildConfig.DEFAULT_GATEWAY_KEY.isNotBlank() && !keyStore().containsAlias(ALIAS)) {
+            runCatching { importKey(BuildConfig.DEFAULT_GATEWAY_KEY) }
+        }
+    }
 
     fun load() = GatewayConfig(
         mode = runCatching { TransportMode.valueOf(prefs.getString(MODE, null) ?: "") }.getOrDefault(TransportMode.BLE),
