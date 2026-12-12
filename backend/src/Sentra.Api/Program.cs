@@ -22,10 +22,16 @@ builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o =
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<AiClient>(c =>
 {
-    c.BaseAddress = new Uri((builder.Configuration["Ai:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
+    var aiUrl = new Uri((builder.Configuration["Ai:BaseUrl"] ?? "http://127.0.0.1:8010").TrimEnd('/') + "/");
+    // the AI service is a same-host dependency and is never reached over a network
+    if (!aiUrl.IsLoopback) throw new InvalidOperationException("Ai:BaseUrl must be a loopback address (for example http://127.0.0.1:8010).");
+    c.BaseAddress = aiUrl;
     c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ai:TimeoutSeconds", 3.0));
+    // the AI service's own bearer (SENTRA_AI_TOKEN on its side): server-side only, never a Supabase or gateway credential
+    if (builder.Configuration["Ai:Token"] is { Length: > 0 } aiToken) c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", aiToken);
 });
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<AiHealth>();
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddScoped<Incidents>();
 builder.Services.AddScoped<Idempotency>();
@@ -41,7 +47,7 @@ var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>
 var corsPrivate = builder.Configuration.GetValue("Cors:AllowPrivateNetwork", false); // consoles opened from phones/laptops on the event LAN
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .SetIsOriginAllowed(origin => corsOrigins.Contains(origin) || (corsPrivate && Cors.IsPrivateNetwork(origin)))
-    .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+    .AllowAnyHeader().AllowAnyMethod().AllowCredentials().WithExposedHeaders("X-Sentra-Dispatch-Source", "X-Sentra-Ai-State")));
 
 var app = builder.Build();
 

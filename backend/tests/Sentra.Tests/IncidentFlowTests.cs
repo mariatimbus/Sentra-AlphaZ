@@ -42,11 +42,11 @@ public class IncidentFlowTests : IClassFixture<TestApp>
         // while assigned: the responder becomes available again
         var b = await Create(admin);
         var bId = b.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/incidents/{bId}/assign", J.Body(Step(1, new { staff_id = TestApp.StaffNo(7) })))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/incidents/{bId}/assign", J.Body(Step(1, new { staff_id = TestApp.StaffNo(1) })))).StatusCode);
         var r = await (await admin.PostAsync($"/api/incidents/{bId}/status", J.Body(Step(2, new { status = "resolved", reason = "False alarm" })))).Read();
         Assert.Equal(JsonValueKind.Null, r.GetProperty("assignee_id").ValueKind);
         var staff = await (await admin.GetAsync($"/api/staff?event_id={TestApp.Event}")).Read();
-        Assert.Equal("available", staff.EnumerateArray().First(x => x.GetProperty("id").GetGuid() == TestApp.StaffNo(7)).GetProperty("status").GetString());
+        Assert.Equal("available", staff.EnumerateArray().First(x => x.GetProperty("id").GetGuid() == TestApp.StaffNo(1)).GetProperty("status").GetString());
 
         // a volunteer still cannot
         var c = await Create(admin);
@@ -158,17 +158,23 @@ public class IncidentFlowTests : IClassFixture<TestApp>
     }
 
     [Fact]
-    public async Task Assignment_refuses_busy_unreachable_and_double_booked_responders()
+    public async Task Assignment_refuses_unavailable_and_ineligible_responders_but_not_stale_positions()
     {
         var admin = app.Admin();
         async Task<string?> Assign(Guid inc, int staff) =>
             (await (await admin.PostAsync($"/api/incidents/{inc}/assign", J.Body(Step(1, new { staff_id = TestApp.StaffNo(staff) })))).Read()).TryGetProperty("code", out var c) ? c.GetString() : "ok";
         Assert.Equal("staff_unavailable", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 3)); // Elena busy
         Assert.Equal("staff_unavailable", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 8)); // Dana offline
-        await app.With(async db => { var s = (await db.Staff.FindAsync(TestApp.StaffNo(4)))!; s.Status = Sentra.Api.Domain.StaffStatus.Available; s.Location.ObservedAt = app.Clock.Now.UtcDateTime.AddMinutes(-20); await db.SaveChangesAsync(); });
-        Assert.Equal("staff_unreachable", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 4));
-        Assert.Equal("ok", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 9));
-        Assert.Equal("staff_unavailable", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 9)); // now busy
+        await app.With(async db =>
+        {
+            var s = (await db.Staff.FindAsync(TestApp.StaffNo(4)))!; s.Status = Sentra.Api.Domain.StaffStatus.Available; s.Location.ObservedAt = app.Clock.Now.UtcDateTime.AddMinutes(-20);
+            foreach (var held in await db.Incidents.Where(x => x.AssigneeId == s.Id).ToListAsync()) held.AssigneeId = null; // shared fixture: another test may have used this responder
+            await db.SaveChangesAsync();
+        });
+        Assert.Equal("staff_ineligible", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 9)); // security role on a medical incident
+        Assert.Equal("staff_ineligible", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 7)); // first_aid without the medical role: no override
+        Assert.Equal("ok", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 4)); // a stale position orders advice only; it never blocks
+        Assert.Equal("staff_unavailable", await Assign((await Create(admin)).GetProperty("id").GetGuid(), 4)); // now busy
     }
 
     [Fact]

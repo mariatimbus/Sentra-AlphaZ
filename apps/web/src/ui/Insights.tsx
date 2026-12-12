@@ -21,7 +21,34 @@ const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Insights() {
   if (!API) return <div className="admin-body"><p className="empty">Analytics and the black box read the backend's audit log. Set VITE_API_URL and start the backend to use them; the simulation has no audit trail.</p></div>
-  return <div className="admin-body"><Analytics /><BlackBox /></div>
+  return <div className="admin-body"><Summary /><Analytics /><BlackBox /></div>
+}
+
+interface SummaryDto {
+  as_of: string; summary_version: string; requires_human_review: true; unavailable_sections: string[]
+  provenance: { basis: string; note: string }; derived: { briefing: string }; experimental: { label: string; predictions: unknown[] | null }
+}
+
+/** Situation summary computed by the AI service from the hub's own incident and staff records. Advisory; says what it did not see; absent means unavailable, never "all clear". */
+function Summary() {
+  const [r, setR] = useState<SummaryDto | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const load = () => { setBusy(true); call<SummaryDto>(`/api/ai/summary?event_id=${EVENT_ID}&language=en`, {}).then((x) => { setR(x); setErr(null) }, (e) => { setR(null); setErr(errorOf(e)) }).finally(() => setBusy(false)) }
+  return (
+    <>
+      <h2>Situation summary <span className="count">AI · advisory · {r ? `as of ${time(r.as_of)}` : 'not generated'}</span>
+        <button className="btn btn--ghost btn--sm" onClick={load} disabled={busy}><RefreshCw size={13} />{r ? 'Refresh' : 'Generate'}</button></h2>
+      {err && <p className="error" role="alert">Summary unavailable: {err}</p>}
+      {r && (
+        <>
+          <pre className="briefing" style={{ whiteSpace: 'pre-wrap' }}>{r.derived.briefing}</pre>
+          <p className="empty">{r.provenance.note} Requires human review.</p>
+          {r.unavailable_sections.length > 0 && <p className="empty">Not available in this summary: {r.unavailable_sections.map((x) => x.replaceAll('_', ' ')).join(', ')}. Predictions and crowd data are not included here.</p>}
+        </>
+      )}
+    </>
+  )
 }
 
 function Analytics() {

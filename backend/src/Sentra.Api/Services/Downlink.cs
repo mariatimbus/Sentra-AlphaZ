@@ -118,6 +118,7 @@ public static class GatewayRequestAuth
     {
         var keyId = req.Headers[KeyHeader].ToString();
         if (keyId.Length == 0 || cfg[$"Gateway:Keys:{keyId}"] is not { } secret) return "unknown_key";
+        if (!GatewayKeys.MayAddress(cfg, keyId, eventId)) return "key_not_bound_to_event";
         if (!long.TryParse(req.Headers[TimeHeader], out var ts)) return "missing_timestamp";
         if ((DateTimeOffset.FromUnixTimeSeconds(ts).UtcDateTime - now).Duration() > MaxSkew) return "timestamp_out_of_range";
         var expected = HubSigner.Base64Url(HMACSHA256.HashData(Convert.FromBase64String(secret), Encoding.UTF8.GetBytes(Canonical(eventId.ToString("D"), after, ts))));

@@ -42,6 +42,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         b.UseSetting("Ai:BaseUrl", "http://127.0.0.1:9"); // nothing listens: AI is "down"
         b.UseSetting("Ai:TimeoutSeconds", "1");
         b.UseSetting("Gateway:Keys:phone1", Convert.ToBase64String(GatewayKey));
+        b.UseSetting("Gateway:KeyEvents:phone1", Event.ToString());
         b.UseSetting("Gateway:HubSigningKeyFile", _db + ".hub.pem");
         b.ConfigureServices(s => { s.RemoveAll<TimeProvider>(); s.AddSingleton<TimeProvider>(Clock); });
     }

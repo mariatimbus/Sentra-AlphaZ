@@ -36,6 +36,24 @@ export async function call<T>(path: string, body?: unknown, type?: string): Prom
   return r.json() as Promise<T>
 }
 
+/** Dispatch advice as the hub returned it: from the AI service (`ai`, possibly with no candidates) or from the hub's own rules because the AI could not answer (`fallback_rules`). */
+export interface Advice {
+  source: 'ai' | 'fallback_rules'
+  aiState: string
+  candidates: { staff_id: string; rank: number; reasons: string[] }[]
+  excluded: { staff_id: string; reasons: string[] }[]
+}
+
+/** Asks the hub for advice on an incident. The source label travels in a header; nothing is assigned by asking. */
+export async function fetchAdvice(incidentId: string): Promise<Advice> {
+  const r = await fetch(`${API}/api/incidents/${incidentId}/dispatch-suggestion`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}` } })
+  if (!r.ok) throw new ApiError(`Advice unavailable (${r.status})`, null, r.status)
+  const source = r.headers.get('X-Sentra-Dispatch-Source')
+  if (source !== 'ai' && source !== 'fallback_rules') throw new ApiError('Advice has no source label', null, r.status)
+  const body = (await r.json()) as { candidates: Advice['candidates']; excluded: Advice['excluded'] }
+  return { source, aiState: r.headers.get('X-Sentra-Ai-State') ?? 'unknown', candidates: body.candidates, excluded: body.excluded }
+}
+
 export interface AuditDto { id: number; action: string; from_status: string | null; to_status: string | null; actor_kind: string; actor_id: string | null; reason: string | null; at: string }
 const KIND: Record<string, TimelineEntry['kind']> = { human: 'human', system: 'system', gateway: 'delivery', ai: 'ai' }
 export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[] => rows.map((a) => ({
@@ -73,18 +91,20 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
 
     const load = async () => {
       try {
-        const [me, ev, incidents, staff, dms, crowd] = await Promise.all([
+        const [me, ev, incidents, staff, dms, crowd, analyses] = await Promise.all([
           call<{ staff: Staff | null }>(`/api/me?${q}`),
           call<{ channels: ApiChannel[] }>(`/api/events/${EVENT_ID}`),
           call<Incident[]>(`/api/incidents?${q}`),
           call<Staff[]>(`/api/staff?${q}`),
           call<Message[]>(`/api/messages/direct?${q}`),
           call<CrowdForecast[]>(`/api/crowd/forecasts?${q}`),
+          call<AiAnalysis[]>(`/api/analyses?${q}`).catch(() => [] as AiAnalysis[]), // stored analyses of messages this account may read
         ])
         setChat(me.staff?.id ?? '', ev.channels)
         const inChannels = (await Promise.all(ev.channels.map((c) => call<Message[]>(`/api/channels/${c.id}/messages`)))).flat()
         const queued = ref.current.messages.filter((m) => m.sender_id === ME && m.delivery_state === 'queued')
         d({ type: 'sync', incidents, staff, crowd, messages: [...inChannels, ...dms, ...queued] })
+        d({ type: 'upsert', analyses })
         queued.forEach((m) => void post(m).catch(() => {}))
       } catch (e) {
         d({ type: 'fail', error: errorOf(e) })
