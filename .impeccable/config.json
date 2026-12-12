@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "montserrat",
+        "createdAt": "2026-12-09T18:50:57.159Z",
+        "reason": "user pinned the Beach Please site's visual identity; beach-please.ro self-hosts Montserrat as its UI face"
+      }
+    ]
+  }
+}
