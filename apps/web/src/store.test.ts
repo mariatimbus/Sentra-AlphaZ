@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alertsOf, ESCALATE_AFTER_MS, initialState, rankCandidates, reducer } from './store'
+import { alertsOf, ESCALATE_AFTER_MS, initialState, rankCandidates, reducer, guestMay, type Action } from './store'
 
 const NOW = Date.parse('2026-12-09T20:00:00Z')
 
@@ -91,5 +91,12 @@ describe('report location', () => {
     expect(loc).toMatchObject({ zone_id: main.id, accuracy_m: 8, source: 'gps' })
     const [x, z] = toXZ(loc.coordinates!)
     expect(Math.hypot(x - main.x, z - main.z)).toBeLessThan(0.5)
+  })
+})
+
+describe('guest mode', () => {
+  it('lets a guest look around but never change anything or write a message', () => {
+    for (const t of ['select_incident', 'select_zone', 'toggle_layer', 'read', 'tick'] as const) expect(guestMay({ type: t } as Action)).toBe(true)
+    for (const t of ['send_message', 'create_incident', 'dispatch', 'set_status', 'ack_alert', 'pin', 'upsert', 'sync'] as const) expect(guestMay({ type: t } as Action)).toBe(false)
   })
 })
