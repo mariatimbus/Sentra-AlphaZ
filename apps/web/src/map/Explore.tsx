@@ -26,6 +26,9 @@ export function CamProbe() {
   return null
 }
 
+/** Above the map's number badge, which hovers 14 px over a ground point 14 px below its pixel (see Scenery). */
+const lift = (p: Poi): [number, number, number] => { const [x, z] = iso([p.px[0], p.px[1] + 14]); return [x, 17, z] }
+
 /** Click targets on the map's own symbols; `marked` also shows them as coloured pins (search results). */
 export function PoiPins({ pois, marked, selected, onSelect }: { pois: Poi[]; marked: boolean; selected: Poi | undefined; onSelect: (id: string) => void }) {
   const ref = useRef<THREE.InstancedMesh>(null)
@@ -34,7 +37,7 @@ export function PoiPins({ pois, marked, selected, onSelect }: { pois: Poi[]; mar
   useLayoutEffect(() => {
     const m = ref.current!, o = new THREE.Object3D(), c = new THREE.Color()
     pois.forEach((p, i) => {
-      const [x, z] = iso([p.px[0], p.px[1] + 14]); o.position.set(x, 0, z); o.scale.setScalar(p.id === selected?.id ? 1.6 : 1); o.updateMatrix()
+      const [x, , z] = lift(p); o.position.set(x, 0, z); o.scale.setScalar(p.id === selected?.id ? 1.6 : 1); o.updateMatrix()
       m.setMatrixAt(i, o.matrix); m.setColorAt(i, c.set(CATEGORY[p.category].color))
     })
     m.instanceMatrix.needsUpdate = true
@@ -50,7 +53,7 @@ export function PoiPins({ pois, marked, selected, onSelect }: { pois: Poi[]; mar
         <meshBasicMaterial transparent opacity={marked ? 0.55 : 0} depthWrite={false} />
       </instancedMesh>
       {[selected, tip].filter((p): p is Poi => !!p).map((p, i) => (
-        <Html key={`${p.id}-${i}`} position={[p.x, 22, p.z]} center zIndexRange={[6, 0]} style={{ pointerEvents: 'none' }}>
+        <Html key={`${p.id}-${i}`} position={lift(p)} center zIndexRange={[6, 0]} style={{ pointerEvents: 'none' }}>
           <span className="poi-tag" style={{ '--c': CATEGORY[p.category].color } as React.CSSProperties}>
             {p.num !== undefined && <b>{p.num}</b>}{p.name}
           </span>

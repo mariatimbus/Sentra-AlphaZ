@@ -42,6 +42,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         b.UseSetting("Ai:BaseUrl", "http://127.0.0.1:9"); // nothing listens: AI is "down"
         b.UseSetting("Ai:TimeoutSeconds", "1");
         b.UseSetting("Gateway:Keys:phone1", Convert.ToBase64String(GatewayKey));
+        b.UseSetting("Gateway:HubSigningKeyFile", _db + ".hub.pem");
         b.ConfigureServices(s => { s.RemoveAll<TimeProvider>(); s.AddSingleton<TimeProvider>(Clock); });
     }
 
@@ -88,7 +89,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var f in new[] { _db, _db + "-wal", _db + "-shm" }) try { File.Delete(f); } catch (IOException) { }
+        foreach (var f in new[] { _db, _db + "-wal", _db + "-shm", _db + ".hub.pem" }) try { File.Delete(f); } catch (IOException) { }
     }
 }
 

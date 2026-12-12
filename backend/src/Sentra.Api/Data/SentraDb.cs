@@ -19,6 +19,7 @@ public class SentraDb(DbContextOptions<SentraDb> options) : DbContext(options)
     public DbSet<GatewayEnvelopeSeen> GatewaySeen => Set<GatewayEnvelopeSeen>();
     public DbSet<AiAnalysisRecord> AiAnalyses => Set<AiAnalysisRecord>();
     public DbSet<CrowdForecastRecord> CrowdForecasts => Set<CrowdForecastRecord>();
+    public DbSet<OutboxEntry> Outbox => Set<OutboxEntry>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
     {
@@ -58,6 +59,13 @@ public class SentraDb(DbContextOptions<SentraDb> options) : DbContext(options)
         m.Entity<AuditEntry>().HasIndex(x => new { x.EventId, x.EntityId, x.At });
         m.Entity<ProcessedRequest>().HasKey(x => x.RequestId);
         m.Entity<GatewayEnvelopeSeen>().HasKey(x => new { x.EventId, x.MessageId });
+        m.Entity<OutboxEntry>(e =>
+        {
+            e.HasKey(x => x.Seq);
+            e.HasIndex(x => x.DedupeKey).IsUnique();
+            e.HasIndex(x => new { x.EventId, x.Seq });
+            e.HasIndex(x => x.IncidentId);
+        });
         m.Entity<CrowdForecastRecord>().HasIndex(x => new { x.EventId, x.ZoneId, x.TargetAt });
     }
 

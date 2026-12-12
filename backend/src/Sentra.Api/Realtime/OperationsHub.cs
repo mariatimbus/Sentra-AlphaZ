@@ -4,6 +4,7 @@ using Sentra.Api.Auth;
 using Sentra.Api.Contracts;
 using Sentra.Api.Data;
 using Sentra.Api.Domain;
+using Sentra.Api.Services;
 
 namespace Sentra.Api.Realtime;
 
@@ -24,19 +25,24 @@ public class OperationsHub(CurrentUser me, SentraDb db) : Hub
     }
 }
 
-public class Notifier(IHubContext<OperationsHub> hub, SentraDb db)
+public class Notifier(IHubContext<OperationsHub> hub, SentraDb db, Outbox outbox)
 {
     public static string EventGroup(Guid id) => $"event:{id}";
     public static string ChannelGroup(Guid id) => $"channel:{id}";
     public static string UserGroup(string id) => $"user:{id}";
 
     public Task IncidentCreated(Incident i) => hub.Clients.Group(EventGroup(i.EventId)).SendAsync("IncidentCreated", i.Dto());
-    public Task IncidentUpdated(Incident i) => hub.Clients.Group(EventGroup(i.EventId)).SendAsync("IncidentUpdated", i.Dto());
+    public async Task IncidentUpdated(Incident i)
+    {
+        await hub.Clients.Group(EventGroup(i.EventId)).SendAsync("IncidentUpdated", i.Dto());
+        await outbox.Incident(i);
+    }
     public Task StaffUpdated(Staff s) => hub.Clients.Group(EventGroup(s.EventId)).SendAsync("StaffUpdated", s.Dto());
     public Task AiAnalysisSuggested(Guid eventId, object analysis) => hub.Clients.Group(EventGroup(eventId)).SendAsync("AiAnalysisSuggested", analysis);
 
     public async Task MessageReceived(Message m)
     {
+        await outbox.Message(m); // once per message; later state changes (relayed, delivered) only go to the consoles
         if (m.ChannelId is { } c) { await hub.Clients.Group(ChannelGroup(c)).SendAsync("MessageReceived", m.Dto()); return; }
         var users = await db.Staff.Where(s => (s.Id == m.RecipientId || s.Id == m.SenderId) && s.UserId != null).Select(s => s.UserId!).ToListAsync();
         await hub.Clients.Groups(users.Select(UserGroup).ToList()).SendAsync("MessageReceived", m.Dto());
