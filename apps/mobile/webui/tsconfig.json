@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "jsx": "react-jsx",
     "strict": true, "skipLibCheck": true, "noEmit": true, "types": ["vite/client"],
-    "baseUrl": ".", "paths": { "@web/*": ["../../web/src/*"] }
+    "paths": { "@web/*": ["./../../web/src/*"] }
   },
   "include": ["src"]
 }
