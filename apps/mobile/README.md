@@ -27,7 +27,11 @@ Statusuri afișate (cele patru fapte sunt ținute separat):
 | Livrat / Citit | Doar la ACK de la destinatar (încă neimplementat) |
 | Eșuat (motiv) / Expirat | Final |
 
-Neimplementat încă: ACK de la destinatar, SOS și raportare incident (H4), primirea mesajelor de la hub, relay între telefoane (H1), identitate provizionată (H3, cu M2). Deschis cu echipa: trafic HTTP necriptat permis pentru toată aplicația, cheie legată de expeditor, vocabularul stărilor.
+- **SOS și raportare (H4):** butonul roșu SOS (două atingeri) și ecranul „Raportează”. Sunt salvate pe telefon înainte de trimitere, iar starea afișată e reală.
+- **Incidentele mele (H5):** asignările vin de la hub prin gateway (BLE) sau direct prin Wi-Fi, **semnate de hub și verificate pe telefon** cu cheia lui publică. La o asignare nouă apare o notificare cu vibrație. Accept / Refuz (cu motiv) pleacă înapoi ca `incident_ack`, prin aceeași coadă. Starea incidentului (de la hub) e ținută separat de starea deciziei mele (pe drum / ajunsă / respinsă).
+- **Hartă offline:** zonele evenimentului (din `demo-zones.json`), pinii incidentelor deschise asignate mie, zoom și deplasare. Nu cere internet.
+
+Neimplementat încă: marcarea „în lucru” / „rezolvat” din telefon (nu există încă în contract, de cerut la M2), ACK de livrare pentru mesaje directe, relay între telefoane (H1), identitate provizionată (H3, cu M2), serviciu BLE în fundal. Deschis cu echipa: trafic HTTP necriptat permis pentru toată aplicația, cheie legată de expeditor, vocabularul stărilor.
 
 ## Versiuni
 

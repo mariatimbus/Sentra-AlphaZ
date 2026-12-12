@@ -22,6 +22,11 @@ class ChatModelTest {
         assertEquals(DeliveryState.EXPIRED, message(DeliveryState.RELAYED).effectiveState(after))
     }
 
+    @Test fun messageConfirmedByHubNeverBecomesExpired() {
+        val confirmed = message(DeliveryState.RELAYED).copy(hubPersisted = true)
+        assertEquals(DeliveryState.RELAYED, confirmed.effectiveState(expires.plusSeconds(3600)))
+    }
+
     @Test fun deliveredMessageNeverBecomesExpired() {
         assertEquals(DeliveryState.DELIVERED, message(DeliveryState.DELIVERED).effectiveState(expires.plusSeconds(60)))
     }

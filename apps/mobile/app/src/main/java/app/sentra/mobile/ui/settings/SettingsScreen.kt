@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -97,13 +98,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             if (s.mode == TransportMode.BLE) {
                 val context = LocalContext.current
                 var granted by remember { mutableStateOf(BleGatewayTransport.hasPermissions(context)) }
-                val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
-                    granted = result.values.all { it }
+                val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                    granted = BleGatewayTransport.hasPermissions(context)
                 }
                 if (granted) {
                     Text("Permisiuni Bluetooth: acordate", color = MaterialTheme.colorScheme.primary)
                 } else {
-                    Button(onClick = { launcher.launch(BleGatewayTransport.requiredPermissions) }) { Text("Permite Bluetooth") }
+                    Button(onClick = { launcher.launch(BleGatewayTransport.requestedPermissions) }) { Text("Permite Bluetooth") }
                 }
             }
 
@@ -142,6 +143,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
                 }
             }
             s.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+
+            HorizontalDivider()
+            val hubKey by viewModel.hubKey.collectAsStateWithLifecycle()
+            val downlink by viewModel.downlinkStatus.collectAsStateWithLifecycle()
+            Text("Drumul înapoi (hub → telefon)", style = MaterialTheme.typography.titleSmall)
+            Text(downlink)
+            Text(
+                hubKey?.let { "Cheia hub-ului: ${it.fingerprint} (din ${viewModel.hubKeySource ?: "?"})" }
+                    ?: "Cheia hub-ului: încă neprimită. Fără ea telefonul nu acceptă asignări.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (hubKey != null) TextButton(onClick = viewModel::forgetHubKey) { Text("Uită cheia hub-ului") }
 
             HorizontalDivider()
             Text("Ultimul răspuns (gateway sau hub)", style = MaterialTheme.typography.titleSmall)

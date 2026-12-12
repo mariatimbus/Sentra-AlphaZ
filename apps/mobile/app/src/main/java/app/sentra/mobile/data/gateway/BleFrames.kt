@@ -7,6 +7,9 @@ object BleGateway {
     val SERVICE: UUID = UUID.fromString("39530001-996d-4089-838b-bbf647d690c1")
     val INBOX: UUID = UUID.fromString("39530002-996d-4089-838b-bbf647d690c1")
     val RESULT: UUID = UUID.fromString("39530003-996d-4089-838b-bbf647d690c1")
+    val DOWNLINK: UUID = UUID.fromString("39530004-996d-4089-838b-bbf647d690c1")
+    val SYNC: UUID = UUID.fromString("39530005-996d-4089-838b-bbf647d690c1")
+    val HUB_KEY: UUID = UUID.fromString("39530006-996d-4089-838b-bbf647d690c1")
     val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     const val HEADER = 4
 

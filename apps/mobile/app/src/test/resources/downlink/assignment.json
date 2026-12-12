@@ -1,0 +1,19 @@
+{
+ "seq": 1,
+ "envelope": {
+  "protocol_version": 1,
+  "message_id": "7f8cb9f6-a234-5d65-8b10-8bb04e745e5c",
+  "event_id": "00000000-0000-0000-0000-000000000001",
+  "sender_id": "00000000-0000-0000-0000-000000000000",
+  "recipient_id": "00000000-0000-0000-0000-000000000301",
+  "channel_id": null,
+  "type": "assignment",
+  "priority": "urgent",
+  "created_at": "2026-12-12T14:47:35.596Z",
+  "expires_at": "2026-12-12T15:17:35.596Z",
+  "hop_limit": 6,
+  "payload": "{\"incident_id\":\"16dd0acf-c220-4e19-bbed-5ab175335a56\",\"version\":2,\"status\":\"assigned\",\"category\":\"medical\",\"description\":\"TEST downlink: persoan\\u0103 le\\u0219inat\\u0103 la Main Stage\",\"zone_id\":\"00000000-0000-0000-0000-000000000201\",\"latitude\":null,\"longitude\":null}",
+  "key_id": "hub",
+  "authentication_tag": "MEUCIE8_qnDILqxQnRKIdol_7cNWk4Uxb7ZvriQvDrFYqw1KAiEA2FIUa_o866Kyb-lkzFQUv6-Ha-wpDdHwBm8TFWbsXEY"
+ }
+}

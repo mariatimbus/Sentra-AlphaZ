@@ -27,8 +27,16 @@ enum class IncidentCategory(val wire: String, val label: String, val defaultPrio
     }
 }
 
-/** Zonele demo (backend Data/demo-zones.json); ID-urile sunt fixe în modul Demo. */
-data class Zone(val id: String, val short: String, val name: String)
+/** Zonele demo (backend Data/demo-zones.json): ID-uri fixe în modul Demo, centru WGS84 și rază, pentru harta offline. */
+data class Zone(
+    val id: String,
+    val short: String,
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val radiusM: Double,
+    val kind: String,
+)
 
 /**
  * Un raport de incident sau un SOS creat pe acest telefon.

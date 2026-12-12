@@ -33,7 +33,15 @@ class SettingsViewModel(
     private val transport: HttpGatewayTransport,
     status: GatewayStatus,
     activeStaffId: String,
+    private val hubKeys: app.sentra.mobile.data.downlink.HubKeyStore,
+    val downlinkStatus: StateFlow<String>,
 ) : ViewModel() {
+    val hubKey = hubKeys.key
+    val hubKeySource: String? get() = hubKeys.source
+
+    /** Uitat cheia: la următoarea conectare e luată din nou (din LAN sau de la gateway). */
+    fun forgetHubKey() = hubKeys.clear()
+
     private val _state = MutableStateFlow(SettingsState())
     val state: StateFlow<SettingsState> = _state.asStateFlow()
     val lastHubResult: StateFlow<HubResult?> = status.last

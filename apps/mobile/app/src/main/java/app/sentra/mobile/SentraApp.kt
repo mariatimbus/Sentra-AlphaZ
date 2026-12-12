@@ -3,7 +3,14 @@ package app.sentra.mobile
 import android.app.Application
 import android.provider.Settings
 import app.sentra.mobile.data.ChatRepository
+import app.sentra.mobile.data.IncidentRepository
 import app.sentra.mobile.data.ReportRepository
+import app.sentra.mobile.data.downlink.DownlinkProcessor
+import app.sentra.mobile.data.downlink.DownlinkResult
+import app.sentra.mobile.data.downlink.DownlinkRunner
+import app.sentra.mobile.data.downlink.HubKeyStore
+import app.sentra.mobile.data.downlink.PrefsCursor
+import app.sentra.mobile.ui.AlertNotifier
 import app.sentra.mobile.data.db.SentraDatabase
 import app.sentra.mobile.data.gateway.BleGatewayTransport
 import app.sentra.mobile.data.gateway.GatewaySettings
@@ -23,6 +30,12 @@ class SentraApp : Application() {
     lateinit var chatRepository: ChatRepository
         private set
     lateinit var reportRepository: ReportRepository
+        private set
+    lateinit var incidentRepository: IncidentRepository
+        private set
+    lateinit var hubKeys: HubKeyStore
+        private set
+    lateinit var downlink: DownlinkRunner
         private set
     lateinit var gatewaySettings: GatewaySettings
         private set
@@ -45,6 +58,17 @@ class SentraApp : Application() {
         val db = SentraDatabase.create(this)
         chatRepository = ChatRepository(db.messageDao(), transport, me)
         reportRepository = ReportRepository(db.reportDao(), transport, me)
+        incidentRepository = IncidentRepository(db.incidentDao(), transport, me)
+
+        // Downlink hub → (gateway) → telefon: asignări, schimbări de incident, mesaje. Verificate cu cheia hub-ului.
+        hubKeys = HubKeyStore(this)
+        val cursor = PrefsCursor(this)
+        val notifier = AlertNotifier(this)
+        val processor = DownlinkProcessor(me, { hubKeys.key.value }, incidentRepository, chatRepository, cursor)
+        downlink = DownlinkRunner(this, gatewaySettings, hubKeys, processor, cursor) { result ->
+            if (result is DownlinkResult.NewAssignment) notifier.incidentAssigned(result.incidentId, result.description)
+        }
+        downlink.start(appScope)
 
         appScope.launch {
             chatRepository.seedIfEmpty()
@@ -56,6 +80,7 @@ class SentraApp : Application() {
             while (true) {
                 if (gatewaySettings.load().isComplete) {
                     runCatching { reportRepository.flushOutbox() } // SOS și rapoarte înaintea chatului
+                    runCatching { incidentRepository.flushOutbox() } // decizii pe incidente asignate
                     runCatching { chatRepository.flushOutbox() }
                 }
                 delay(OUTBOX_TICK_MS)
