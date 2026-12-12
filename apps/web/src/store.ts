@@ -54,7 +54,8 @@ export const locationOf = (zoneId: string | null, at: ReportAt | undefined, obse
   zone_id: zoneId, coordinates: at ? toLatLon(at.x, at.z) : null, observed_at: observedAt, accuracy_m: at?.accuracy ?? null, source: at?.source ?? 'manual',
 })
 
-export function initialState(now = Date.now(), live = false): State {
+/** `name`: the signed-in account, shown as the author of its messages instead of the demo supervisor */
+export function initialState(now = Date.now(), live = false, name?: string): State {
   if (live) return {
     now, staff: [], incidents: [], analyses: [], crowd: [], timeline: [], selectedIncident: null, selectedZone: null, acked: [],
     categories: [], priorities: [], layers: ['staff', 'incidents'], network: 'stale', lastSync: now, simRunning: false, error: null,
@@ -63,6 +64,7 @@ export function initialState(now = Date.now(), live = false): State {
   const s = seed(now)
   return {
     now, ...s,
+    staff: name ? s.staff.map((p) => (p.id === ME ? { ...p, display_name: `${name} · Sup` } : p)) : s.staff,
     selectedIncident: s.incidents[0].id, selectedZone: null, acked: [],
     categories: [], priorities: [], layers: ['staff', 'incidents'],
     network: 'hub_online', lastSync: now, simRunning: true, error: null, spawned: 0,
