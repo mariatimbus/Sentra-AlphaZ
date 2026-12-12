@@ -7,6 +7,7 @@
 .landing a { color: inherit; text-decoration: none; }
 .landing .btn { font-weight: 700; }
 .landing .btn:not(.btn--primary) { color: var(--label); }
+.landing .btn--primary, .landing .btn--primary:hover { color: #000; } /* `.landing a` would otherwise turn it light on green */
 .landing section { padding-block: clamp(64px, 9vw, 120px) 0; }
 .landing section[id] { scroll-margin-top: 24px; }
 
@@ -67,6 +68,9 @@
 .l-cols .is-yes li::before { background: var(--green); }
 .l-cols .is-no li::before { border: 1.5px solid var(--unknown); }
 
+.l-demo { margin-top: 80px; }
+.l-demo > p { max-width: 75ch; margin: 20px 0; color: var(--label-2); font-size: 15px; line-height: 1.7; }
+.l-demo video { display: block; width: 100%; height: auto; border: 1px solid var(--edge-2); border-radius: 16px; background: #050705; }
 .l-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: clamp(64px, 9vw, 120px); padding-block: 28px 40px; border-top: 1px solid var(--edge); }
 .l-foot p { font-size: 13px; color: var(--label-3); max-width: 70ch; }
 

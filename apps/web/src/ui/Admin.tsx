@@ -8,6 +8,7 @@ import type { Category, Incident, Priority } from '../types'
 import { ago } from './Chrome'
 import { Avatar, SERVER_ICON as ICON } from './Chat'
 import { Insights } from './Insights'
+import { Refill } from './Refill'
 import { Twin } from './Twin'
 import { Risk } from './Risk'
 import type { AdminTab } from './Rail'
@@ -16,7 +17,7 @@ import { EVENT_ID } from '../data/venue'
 import type { Staff } from '../types'
 
 type Show = 'open' | 'closed' | 'all'
-const TITLE: Record<AdminTab, string> = { incidents: 'Incident log', people: 'Teams', insights: 'Reports', risk: 'Line-up risk', twin: 'What-if' }
+const TITLE: Record<AdminTab, string> = { incidents: 'Incident log', people: 'Teams', insights: 'Reports', risk: 'Line-up risk', twin: 'What-if', refill: 'Stall refill' }
 
 export function Admin({ active, tab, onTab, onShowOnMap }: { active: boolean; tab: AdminTab; onTab: (t: AdminTab) => void; onShowOnMap: () => void }) {
   const [twinOpened, setTwinOpened] = useState(false) // the what-if copy (and its second 3D map) only exists once asked for, then survives tab switches
@@ -30,10 +31,11 @@ export function Admin({ active, tab, onTab, onShowOnMap }: { active: boolean; ta
           <button role="tab" aria-selected={tab === 'people'} onClick={() => onTab('people')}>People &amp; servers</button>
           <button role="tab" aria-selected={tab === 'insights'} onClick={() => onTab('insights')}>Insights</button>
           <button role="tab" aria-selected={tab === 'risk'} onClick={() => onTab('risk')}>Line-up risk</button>
+          <button role="tab" aria-selected={tab === 'refill'} onClick={() => onTab('refill')}>Refill</button>
           <button role="tab" aria-selected={tab === 'twin'} onClick={() => onTab('twin')}>What-if</button>
         </div>
       </header>
-      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : tab === 'insights' ? <Insights /> : tab === 'risk' ? <Risk /> : null}
+      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : tab === 'insights' ? <Insights /> : tab === 'risk' ? <Risk /> : tab === 'refill' ? <Refill /> : null}
       {twinOpened && <div hidden={tab !== 'twin'}><Twin active={active && tab === 'twin'} /></div>}
     </section>
   )
