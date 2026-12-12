@@ -149,7 +149,7 @@ export function useLive(s: State, d: Dispatch<Action>, on = true): Dispatch<Acti
         const now = new Date().toISOString()
         call<Incident>('/api/incidents', {
           id: uuid(), event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-          location: { ...locationOf(a.zoneId, a.at, now), zone_id: zoneById(a.zoneId)?.id ?? null },
+          location: a.location ?? { ...locationOf(a.zoneId, a.at, now), zone_id: zoneById(a.zoneId)?.id ?? null },
           reporter_id: ME, source_message_id: null, created_at: now,
         }).then((i) => { saved(i); d({ type: 'select_incident', id: i.id }) }, fail)
         return
