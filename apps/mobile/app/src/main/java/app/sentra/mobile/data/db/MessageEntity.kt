@@ -28,12 +28,21 @@ data class MessageEntity(
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "expires_at") val expiresAt: Instant,
     @ColumnInfo(name = "delivery_state") val deliveryState: DeliveryState,
+    // v2: starea locală a cozii (H2). Valorile implicite fac migrarea automată din v1.
+    @ColumnInfo(name = "attempts", defaultValue = "0") val attempts: Int = 0,
+    @ColumnInfo(name = "next_attempt_at", defaultValue = "0") val nextAttemptAt: Instant = Instant.EPOCH,
+    @ColumnInfo(name = "hub_persisted", defaultValue = "0") val hubPersisted: Boolean = false,
+    @ColumnInfo(name = "last_error") val lastError: String? = null,
 ) {
-    fun toModel() = ChatMessage(id, eventId, senderId, channelId, recipientId, body, priority, createdAt, expiresAt, deliveryState)
+    fun toModel() = ChatMessage(
+        id, eventId, senderId, channelId, recipientId, body, priority, createdAt, expiresAt, deliveryState,
+        attempts, nextAttemptAt, hubPersisted, lastError,
+    )
 
     companion object {
         fun from(m: ChatMessage) = MessageEntity(
             m.id, m.eventId, m.senderId, m.channelId, m.recipientId, m.body, m.priority, m.createdAt, m.expiresAt, m.deliveryState,
+            m.attempts, m.nextAttemptAt, m.hubPersisted, m.lastError,
         )
     }
 }

@@ -48,6 +48,7 @@ import app.sentra.mobile.data.model.DeliveryState
 import app.sentra.mobile.data.model.Priority
 import app.sentra.mobile.ui.label
 import app.sentra.mobile.ui.shortLocal
+import app.sentra.mobile.ui.statusLabel
 import app.sentra.mobile.ui.theme.color
 import java.time.Instant
 
@@ -130,7 +131,7 @@ private fun MessageBubble(message: ChatMessage, mine: Boolean, senderName: Strin
             Text(message.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(message.createdAt.shortLocal(now), style = MaterialTheme.typography.labelSmall)
-                if (mine) DeliveryLabel(message.effectiveState(now))
+                if (mine) DeliveryLabel(message.effectiveState(now), message.statusLabel(now))
             }
         }
     }
@@ -149,13 +150,13 @@ private fun PriorityTag(priority: Priority) {
 }
 
 @Composable
-private fun DeliveryLabel(state: DeliveryState) {
+private fun DeliveryLabel(state: DeliveryState, text: String) {
     val color = when (state) {
         DeliveryState.EXPIRED, DeliveryState.FAILED -> MaterialTheme.colorScheme.error
         DeliveryState.DELIVERED, DeliveryState.READ -> MaterialTheme.colorScheme.primary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text("· ${state.label()}", style = MaterialTheme.typography.labelSmall, color = color)
+    Text("· $text", style = MaterialTheme.typography.labelSmall, color = color)
 }
 
 @Composable

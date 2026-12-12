@@ -14,7 +14,20 @@ Implementat:
 - **Etapa 3, telefon → gateway prin Bluetooth (implicit):** aplicația caută gateway-ul după UUID-ul serviciului, se conectează, împarte envelope-ul în cadre și așteaptă rezultatul. Rezultatul `accepted`, `duplicate` sau `queued` → „Retransmis”, `rejected` → „Eșuat”, fără gateway în apropiere → rămâne „În coadă”. Protocol: [ble-gateway.md](../../shared/protocols/ble-gateway.md). Gateway-ul e în [apps/gateway-pi](../gateway-pi/).
 - **Date demo aliniate cu hub-ul (DemoSeed):** identitățile `…0301`–`…0316` și canalele `…0401`–`…0408`.
 
-Neimplementat încă: ACK de la destinatar, SOS, primirea mesajelor de la hub, relay între telefoane (M1-05).
+- **Coadă de trimitere (handoff H2):** coada e filtrată pe eveniment și expeditor. Reîncercările folosesc backoff 5 s → 10 s → … → max 5 min, limitat de `expires_at`, iar un mesaj nu e trimis de două ori în paralel. Statusul doar avansează (queued → relayed → delivered → read; expired și failed sunt finale). Mesajele în așteptare se reiau imediat după restart. Același ID primit cu alt conținut e semnalat ca conflict, iar originalul rămâne. Mesajele încheiate se șterg după 7 zile; cele în așteptare nu se șterg niciodată. Baza Room e la v2, cu migrare automată din v1.
+- **Rezultate (handoff H3):** loturi de cel mult 200 de envelope-uri, potrivite după `message_id`. Respingerile legate de conținut (`expired`, `bad_body`, `unknown_channel`…) sunt definitive → „Eșuat”. Cele legate de configurare sau ceas (`bad_authentication_tag`, `unknown_key`, `created_in_the_future`) și HTTP 408/429/5xx se reîncearcă. Un 4xx pe un lot se retrimite envelope cu envelope.
+
+Statusuri afișate (cele patru fapte sunt ținute separat):
+
+| Status | Înseamnă |
+|---|---|
+| În coadă | Salvat pe telefon, încă netrimis (cu ora următoarei încercări) |
+| Retransmis | Predat gateway-ului, care încă nu l-a dus la hub |
+| Primit de hub | Hub-ul a răspuns `accepted`/`duplicate` |
+| Livrat / Citit | Doar la ACK de la destinatar (încă neimplementat) |
+| Eșuat (motiv) / Expirat | Final |
+
+Neimplementat încă: ACK de la destinatar, SOS și raportare incident (H4), primirea mesajelor de la hub, relay între telefoane (H1), identitate provizionată (H3, cu M2). Deschis cu echipa: trafic HTTP necriptat permis pentru toată aplicația, cheie legată de expeditor, vocabularul stărilor.
 
 ## Versiuni
 

@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import app.sentra.mobile.data.model.DeliveryState
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 @Dao
 interface MessageDao {
@@ -18,6 +19,9 @@ interface MessageDao {
 
     @Query("SELECT COUNT(*) FROM messages")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM messages WHERE event_id = :eventId AND id = :id")
+    suspend fun get(eventId: String, id: String): MessageEntity?
 
     @Query("SELECT * FROM messages WHERE event_id = :eventId ORDER BY created_at ASC")
     fun observeEvent(eventId: String): Flow<List<MessageEntity>>
@@ -35,14 +39,34 @@ interface MessageDao {
     )
     fun observeDirect(eventId: String, me: String, peer: String): Flow<List<MessageEntity>>
 
-    /** Coada de trimitere, cu prioritatea cea mai mare prima (bază pentru M1-09). */
+    /**
+     * Coada de trimitere pentru acest eveniment și acest expeditor: mesajele queued a căror reîncercare e scadentă,
+     * cu prioritatea cea mai mare prima (M1-09).
+     */
     @Query(
-        "SELECT * FROM messages WHERE sender_id = :me AND delivery_state = 'queued' " +
+        "SELECT * FROM messages WHERE event_id = :eventId AND sender_id = :me AND delivery_state = 'queued' " +
+            "AND next_attempt_at <= :now " +
             "ORDER BY CASE priority WHEN 'critical' THEN 0 WHEN 'urgent' THEN 1 " +
-            "WHEN 'normal' THEN 2 ELSE 3 END, created_at ASC",
+            "WHEN 'normal' THEN 2 ELSE 3 END, created_at ASC LIMIT :limit",
     )
-    suspend fun outbox(me: String): List<MessageEntity>
+    suspend fun dueOutbox(eventId: String, me: String, now: Instant, limit: Int): List<MessageEntity>
 
-    @Query("UPDATE messages SET delivery_state = :state WHERE event_id = :eventId AND id = :id")
-    suspend fun updateState(eventId: String, id: String, state: DeliveryState)
+    @Query(
+        "UPDATE messages SET delivery_state = :state, hub_persisted = hub_persisted OR :hubPersisted, " +
+            "last_error = :lastError WHERE event_id = :eventId AND id = :id",
+    )
+    suspend fun setState(eventId: String, id: String, state: DeliveryState, hubPersisted: Boolean, lastError: String?)
+
+    @Query(
+        "UPDATE messages SET attempts = :attempts, next_attempt_at = :nextAttemptAt, last_error = :lastError " +
+            "WHERE event_id = :eventId AND id = :id AND delivery_state = 'queued'",
+    )
+    suspend fun scheduleRetry(eventId: String, id: String, attempts: Int, nextAttemptAt: Instant, lastError: String?)
+
+    /** Păstrare (H2): șterge doar mesaje în stare finală mai vechi decât cutoff; mesajele în așteptare nu se șterg niciodată. */
+    @Query(
+        "DELETE FROM messages WHERE event_id = :eventId AND created_at < :cutoff " +
+            "AND delivery_state IN ('delivered', 'read', 'expired', 'failed')",
+    )
+    suspend fun deleteFinishedBefore(eventId: String, cutoff: Instant): Int
 }

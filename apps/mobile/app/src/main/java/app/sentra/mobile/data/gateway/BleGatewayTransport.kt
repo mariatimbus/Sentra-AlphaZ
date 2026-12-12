@@ -19,6 +19,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
 import app.sentra.mobile.data.model.ChatMessage
+import app.sentra.mobile.data.transport.HubResults
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 import kotlinx.coroutines.CompletableDeferred
@@ -49,7 +50,7 @@ class BleGatewayTransport(
     override suspend fun send(message: ChatMessage): SendOutcome = mutex.withLock {
         val config = settings.load()
         val signer = settings.signer()
-        if (!config.hasKey || signer == null) return SendOutcome.NO_PATH
+        if (!config.hasKey || signer == null) return SendOutcome.Retry("not_configured")
         if (!hasPermissions(context)) return fail("lipsesc permisiunile Bluetooth (Setări → Permite Bluetooth)")
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return fail("Bluetooth este oprit")
@@ -72,11 +73,9 @@ class BleGatewayTransport(
             }
             val reply = withTimeoutOrNull(RESULT_TIMEOUT_MS) { session.awaitResult(message.id) }
                 ?: return fail("gateway-ul nu a răspuns; se reîncearcă")
-            val text = "${device.name ?: "gateway"}: ${reply.result}${reply.reason?.let { " ($it)" } ?: ""}"
-            return when (reply.result) {
-                "accepted", "duplicate", "queued" -> SendOutcome.RELAYED.also { status.report(text, ok = true) }
-                else -> SendOutcome.FAILED.also { status.report(text, ok = false) }
-            }
+            val outcome = HubResults.outcome(reply.result, reply.reason, viaGateway = true)
+            status.report("${device.name ?: "gateway"}: ${reply.result}${reply.reason?.let { " ($it)" } ?: ""}", ok = outcome is SendOutcome.Relayed)
+            return outcome
         } catch (e: Exception) {
             return fail("eroare BLE: ${e.message ?: e::class.simpleName}")
         } finally {
@@ -86,7 +85,7 @@ class BleGatewayTransport(
 
     private fun fail(text: String): SendOutcome {
         status.report(text, ok = false)
-        return SendOutcome.NO_PATH
+        return SendOutcome.Retry(text)
     }
 
     private suspend fun scan(scanner: android.bluetooth.le.BluetoothLeScanner): BluetoothDevice =
