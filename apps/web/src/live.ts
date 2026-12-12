@@ -1,15 +1,25 @@
 // Live mode: when VITE_API_URL is set the console reads and writes the SENTRA backend (backend/) instead of the simulation.
 import { useCallback, useEffect, useRef, type Dispatch } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
-import { supabase } from './auth/supabase'
+import { devToken, supabase } from './auth/supabase'
+import { uuid } from './uuid'
 import { setChat, ME, type ApiChannel } from './data/chat'
 import { EVENT_ID, zoneById } from './data/venue'
 import type { Action, State } from './store'
 import type { AiAnalysis, CrowdForecast, Incident, Message, Staff, TimelineEntry } from './types'
 
-export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || null
+const apiSetting = (import.meta.env.VITE_API_URL as string | undefined)?.trim()
+/** "auto": the hub on port 5080 of whatever host served this page, so phones and laptops on the LAN need no fixed IP */
+export const API = apiSetting === 'auto' ? `${location.protocol}//${location.hostname}:5080` : apiSetting?.replace(/\/$/, '') || null
 
-const token = async () => (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
+const token = async () => devToken ?? (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
+
+/** A refusal from the hub, with its machine-readable code (e.g. version_conflict). */
+export class ApiError extends Error {
+  readonly code: string | null
+  readonly status: number
+  constructor(message: string, code: string | null, status: number) { super(message); this.code = code; this.status = status }
+}
 
 /** Authenticated call to the backend; `type` sends `body` as-is (e.g. text/csv) instead of JSON. */
 export async function call<T>(path: string, body?: unknown, type?: string): Promise<T> {
@@ -19,8 +29,9 @@ export async function call<T>(path: string, body?: unknown, type?: string): Prom
     body: body === undefined ? undefined : type ? (body as string) : JSON.stringify(body),
   })
   if (!r.ok) {
-    const e = (await r.json().catch(() => null)) as { message?: string } | null
-    throw new Error(r.status === 403 && path.startsWith('/api/me') ? 'Your account is not on the staff list of this event. Ask an admin to add your email.' : e?.message ?? `Server error ${r.status}`)
+    const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null
+    throw new ApiError(r.status === 403 && path.startsWith('/api/me') ? 'Your account is not on the staff list of this event. Ask an admin to add your email.' : e?.message ?? `Server error ${r.status}`,
+      e?.code ?? null, r.status)
   }
   return r.json() as Promise<T>
 }
@@ -32,7 +43,6 @@ export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[
   label: [a.action.replaceAll('_', ' '), a.to_status && a.from_status !== a.to_status ? `→ ${a.to_status.replace('_', ' ')}` : '', a.reason ? `· ${a.reason}` : ''].filter(Boolean).join(' '),
 }))
 
-const uuid = () => crypto.randomUUID()
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Connects the store to the backend; returns the dispatcher the UI uses (server-bound actions go to REST, the rest stays local). */
@@ -102,18 +112,38 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
     const fail = (e: unknown) => d({ type: 'fail', error: errorOf(e) })
     const saved = (i: Incident) => d({ type: 'upsert', incidents: [i] })
     const inc = 'incidentId' in a ? st.incidents.find((i) => i.id === a.incidentId) : undefined
+    /**
+     * Runs an incident action with the version the console holds. If the hub answers version_conflict (the escalation
+     * engine or another console changed it a moment ago, or a second click left before the first answer), it reloads the
+     * incident and runs the action once more on the fresh version; `run` returns null when there is nothing left to do.
+     */
+    const onIncident = (first: Incident, run: (i: Incident) => Promise<Incident> | null) => {
+      const go = run(first)
+      if (!go) return
+      go.then(saved, async (e: unknown) => {
+        if (!(e instanceof ApiError && e.code === 'version_conflict')) return fail(e)
+        try {
+          const fresh = await call<Incident>(`/api/incidents/${first.id}`)
+          saved(fresh)
+          const again = run(fresh)
+          if (again) saved(await again)
+        } catch (e2) { fail(e2) }
+      })
+    }
     switch (a.type) {
       case 'dispatch':
         if (!inc) return
-        call<Incident>(`/api/incidents/${inc.id}/assign`, { request_id: uuid(), staff_id: a.staffId, expected_version: inc.version }).then(saved, fail)
+        onIncident(inc, (i) => i.assignee_id === a.staffId && i.status === 'assigned' ? null
+          : call<Incident>(`/api/incidents/${i.id}/assign`, { request_id: uuid(), staff_id: a.staffId, expected_version: i.version }))
         return
-      case 'set_status':
+      case 'set_status': {
         if (!inc) return
-        call<Incident>(`/api/incidents/${inc.id}/status`, {
-          request_id: uuid(), status: a.status === 'reported' ? 'reviewed' : a.status, // reopening goes back to review
-          reason: 'Set from the command center', expected_version: inc.version,
-        }).then(saved, fail)
+        const target = a.status === 'reported' ? 'reviewed' : a.status // reopening goes back to review
+        onIncident(inc, (i) => i.status === target ? null : call<Incident>(`/api/incidents/${i.id}/status`, {
+          request_id: uuid(), status: target, reason: a.reason?.trim() || 'Set from the command center', expected_version: i.version,
+        }))
         return
+      }
       case 'create_incident': {
         if (!ME) return fail(new Error('Your account is not linked to a staff record, so it cannot file reports.'))
         const now = new Date().toISOString()

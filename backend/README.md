@@ -61,16 +61,16 @@ An account becomes staff through its email: a CSV import sets the email, and the
 ## Incident state machine (M2-09)
 
 ```
-reported   → reviewed | assigned | escalated | cancelled
-reviewed   → assigned | escalated | cancelled
-assigned   → acknowledged | reviewed | escalated | cancelled      (acknowledged only via /acknowledge)
-acknowledged → in_progress | reviewed | escalated | cancelled
+reported   → reviewed | assigned | escalated | resolved | cancelled
+reviewed   → assigned | escalated | resolved | cancelled
+assigned   → acknowledged | reviewed | escalated | resolved | cancelled      (acknowledged only via /acknowledge)
+acknowledged → in_progress | reviewed | escalated | resolved | cancelled
 in_progress → resolved | escalated | reviewed
 escalated  → reviewed | assigned | in_progress | resolved | cancelled
 resolved   → reviewed (reopen)          cancelled → —
 ```
 
-- **resolved** is always a human decision by an admin. Nothing automatic resolves an incident.
+- **resolved** is always a human decision by an admin, with a reason, from any open status (handled on the spot, false alarm, or after the responder's work). Nothing automatic resolves an incident. The assignee is released.
 - **Assignment** refuses a responder who is busy, offline or off duty, whose position is older than `stale_location_seconds`, or who already holds another open incident.
 - **Escalation engine** (M2-11): unacknowledged critical incidents escalate after 180 s, urgent ones after 600 s, and an assignment without acceptance after 120 s. All three timers are configurable per event.
 - **Audit**: every change records who did it, when, why, and a snapshot of the entity.

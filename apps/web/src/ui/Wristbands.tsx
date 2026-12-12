@@ -3,6 +3,7 @@ import { Copy, Nfc, ShieldCheck, ShieldX } from 'lucide-react'
 import { useAuth } from '../auth/AuthGate'
 import { supabase, type AppRole, type Profile } from '../auth/supabase'
 import { nfcSupported, parseWristband, readTag, writeTag } from '../auth/wristband'
+import { copyText } from '../uuid'
 
 interface Found { display_name: string; role: AppRole; active: boolean; issued_at: string }
 type Busy = { id: string; text: string } | null
@@ -83,7 +84,7 @@ function WriteCard({ stopRef, nfc, onlySelf, onOwnWritten }: { stopRef: React.Re
   const [pending, setPending] = useState<{ id: string; token: string } | null>(null) // issued, not yet on a tag
   const [done, setDone] = useState('')
   const [err, setErr] = useState('')
-  const load = () => supabase!.from('profiles').select('id, email, display_name, role').order('display_name').then(({ data, error }) => error ? setErr(error.message) : setPeople(data as Profile[]))
+  const load = async () => !supabase ? setErr('Wristbands need Supabase (not available in local preview).') : supabase.from('profiles').select('id, email, display_name, role').order('display_name').then(({ data, error }) => error ? setErr(error.message) : setPeople(data as Profile[]))
   useEffect(() => { void load() }, [])
 
   const write = async (p: Profile, token: string) => {
@@ -136,7 +137,7 @@ function WriteCard({ stopRef, nfc, onlySelf, onOwnWritten }: { stopRef: React.Re
             </span>
             {pending?.id === p.id && !nfc && (
               <span className="wb-code">Code for {p.display_name}, shown once: <code>{pending.token}</code>
-                <button className="btn" onClick={() => void navigator.clipboard.writeText(pending.token)}><Copy size={14} />Copy</button></span>
+                <button className="btn" onClick={() => void copyText(pending.token)}><Copy size={14} />Copy</button></span>
             )}
           </li>
         ))}

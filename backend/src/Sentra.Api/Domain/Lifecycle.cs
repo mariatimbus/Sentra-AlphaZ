@@ -7,10 +7,12 @@ public static class Lifecycle
 {
     public static readonly IReadOnlyDictionary<IncidentStatus, IncidentStatus[]> Next = new Dictionary<IncidentStatus, IncidentStatus[]>
     {
-        [Reported] = [Reviewed, Assigned, Escalated, Cancelled],
-        [Reviewed] = [Assigned, Escalated, Cancelled],
-        [Assigned] = [Acknowledged, Reviewed, Escalated, Cancelled],
-        [Acknowledged] = [InProgress, Reviewed, Escalated, Cancelled],
+        // Resolved from any open status: handled on the spot or before anyone was assigned. Always a supervisor's
+        // decision with a reason (SetStatus enforces both), audited; the assignee is released.
+        [Reported] = [Reviewed, Assigned, Escalated, Resolved, Cancelled],
+        [Reviewed] = [Assigned, Escalated, Resolved, Cancelled],
+        [Assigned] = [Acknowledged, Reviewed, Escalated, Resolved, Cancelled],
+        [Acknowledged] = [InProgress, Reviewed, Escalated, Resolved, Cancelled],
         [InProgress] = [Resolved, Escalated, Reviewed],
         [Escalated] = [Reviewed, Assigned, InProgress, Resolved, Cancelled],
         [Resolved] = [Reviewed], // reopen, audited
