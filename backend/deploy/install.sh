@@ -32,6 +32,8 @@ mkdir -p "$APP/hub" "$APP/data" "$APP/backups" "$CONF" "$UNITS"
 echo "==> Publishing the hub to $APP/hub"
 "$DOTNET" publish "$REPO/backend/src/Sentra.Api" -c Release -o "$APP/hub.new" --nologo -v quiet
 rm -rf "$APP/hub.old"; [[ -d "$APP/hub" ]] && mv "$APP/hub" "$APP/hub.old"; mv "$APP/hub.new" "$APP/hub"
+# optional JSON overrides that environment variables cannot express (e.g. log levels with dots in the category)
+[[ -f "$CONF/appsettings.Local.json" ]] && cp "$CONF/appsettings.Local.json" "$APP/hub/"
 
 # ---- hub configuration: written once, then yours to edit
 if [[ ! -f "$CONF/gateway.key" ]]; then openssl rand -base64 32 > "$CONF/gateway.key"; chmod 600 "$CONF/gateway.key"; fi

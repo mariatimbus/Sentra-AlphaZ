@@ -121,8 +121,10 @@ def run_pi(a):
         with lock:
             print(f"{datetime.now():%H:%M:%S}  {line}", flush=True)
 
+    field = [x for x in staff if "supervisor" not in x["roles"]]  # supervisors sit at consoles: the fake phones leave them alone
+
     def make():
-        who = random.choice(staff)
+        who = random.choice(field)
         s = who["id"]
         r = random.random()
         if r < 0.45:
@@ -262,7 +264,7 @@ def run_monitor(a):
             out.append(f"  {s['display_name']:<18} {C[scol.get(s['status'], 'x')]}{s['status']:<16}{C['x']} {zname.get(loc.get('zone_id'), '?'):<9} "
                        f"{C['d']}seen {(loc.get('observed_at') or '')[11:19]}{C['x']}")
         dcol = {"queued": "y", "relayed": "c", "delivered": "g", "read": "g", "expired": "r", "failed": "r"}
-        out += ["", f"{C['b']}DIRECT MESSAGES FROM THE CONSOLE{C['x']}  {C['d']}queued -> relayed (Pi took it) -> delivered (phone ACK){C['x']}"]
+        out += ["", f"{C['b']}DIRECT MESSAGES FROM THE CONSOLE{C['x']}  {C['d']}relayed (hub has it) -> delivered (phone ACK){C['x']}"]
         for m in direct[:5]:
             out.append(f"  {m['created_at'][11:19]} to {names.get(m['recipient_id'], '?'):<18} {C[dcol.get(m['delivery_state'], 'x')]}{m['delivery_state']:<10}{C['x']} {m['body'][:50]}")
         if not direct:
