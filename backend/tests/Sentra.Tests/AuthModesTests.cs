@@ -86,6 +86,13 @@ public class AuthModesTests
         Subject = new ClaimsIdentity([new Claim("sub", sub), new Claim("email", email), new Claim("app_role", "admin")]),
     });
 
+    private static Task<HttpResponseMessage> Get(App app, string token, string path)
+    {
+        var c = app.CreateClient();
+        c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return c.GetAsync(path);
+    }
+
     [Fact]
     public async Task In_demo_every_admin_can_write_and_the_simulation_tools_never_take_the_supervisor()
     {
@@ -98,6 +105,12 @@ public class AuthModesTests
         var r2 = await (await Post(app, second, "hello from B")).Read();
         Assert.Equal(Guid.Parse("00000000-0000-0000-0000-000000000315"), r1.GetProperty("sender_id").GetGuid()); // Ana Z. was still free
         Assert.NotEqual(r1.GetProperty("sender_id").GetGuid(), r2.GetProperty("sender_id").GetGuid());         // B got a supervisor of their own
+        // messages carry the account's name, not the demo placeholder
+        var staff = await (await Get(app, first, $"/api/staff?event_id={TestApp.Event}")).Read();
+        var names = staff.EnumerateArray().Select(x => x.GetProperty("display_name").GetString()).ToList();
+        Assert.Contains("a · Sup", names);
+        Assert.Contains("b · Sup", names);
+        Assert.DoesNotContain("Ana Z. · Sup", names);
     }
 
     [Fact]
