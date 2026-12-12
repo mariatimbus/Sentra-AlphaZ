@@ -56,9 +56,14 @@ class HubForwarder:
         self.gateway_id = gateway_id
         self.queue_file = queue_file
         self._post = post or self._http_post
+        # message_ids this gateway carried up: the downlink skips them, the phone that sent them already has them
+        self.carried_up = set()
 
     def forward(self, envelope: dict):
         """Returns (result, reason). Queues the envelope when the hub cannot be reached."""
+        if len(self.carried_up) > 5000:
+            self.carried_up.clear()
+        self.carried_up.add(str(envelope.get("message_id", "")).lower())
         try:
             r = self._post([envelope])[0]
             return r["result"], r.get("reason")
