@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Users, Check, CheckCheck, Clock, Flame, Hash, HeartPulse, MapPin, Megaphone, MessageCircle, Send, Shield, Wrench, type LucideIcon } from 'lucide-react'
 import { unread, useStore } from '../store'
+import { useAuth } from '../auth/AuthGate'
 import { channelById, keyOf, ME, QUICK, SERVERS } from '../data/chat'
 import { ZONES } from '../data/venue'
 import { ROLE_COLOR, ROLE_LABEL, STAFF_COLOR, STAFF_STATUS_LABEL } from '../theme'
@@ -18,6 +19,7 @@ const STATE: Record<Message['delivery_state'], [LucideIcon, string]> = {
 
 export function Chat({ active }: { active: boolean }) {
   const { s, d } = useStore()
+  const { guest } = useAuth()
   const [picked, setKey] = useState('med-dispatch')
   const [pickedServer, setServer] = useState('medical')
   // live mode replaces the channel list after the first render: fall back to the first channel the server gave us
@@ -66,8 +68,8 @@ export function Chat({ active }: { active: boolean }) {
         </header>
         {s.network !== 'hub_online' && <p className="room-net" role="status">Hub not reachable. Your messages wait in the queue and send when a path is back; nothing is marked delivered before that.</p>}
         <Messages list={shown} staff={s.staff} />
-        <Composer key={key} onSend={(body, priority) => d({ type: 'send_message', to: peer ? { recipient: peer.id } : { channel: key }, body, priority })}
-          placeholder={channel ? `Message #${channel.name}` : `Message ${peer?.display_name.split(' · ')[0] ?? ''}`} />
+        {guest ? <p className="guest-note" role="status">Guest mode: you can read the channels. Sign in to write.</p> : <Composer key={key} onSend={(body, priority) => d({ type: 'send_message', to: peer ? { recipient: peer.id } : { channel: key }, body, priority })}
+          placeholder={channel ? `Message #${channel.name}` : `Message ${peer?.display_name.split(' · ')[0] ?? ''}`} />}
       </main>
 
       {showMembers && <aside className="members" aria-label="Members">

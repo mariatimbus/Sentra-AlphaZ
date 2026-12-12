@@ -78,6 +78,19 @@ public class IncidentFlowTests : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task A_position_from_a_scanned_zone_code_is_kept_as_such()
+    {
+        var r = await app.Admin().PostAsync("/api/incidents", J.Body(new
+        {
+            id = Guid.NewGuid(), event_id = TestApp.Event, category = "other", priority = "critical", description = "SOS",
+            location = new { zone_id = Guid.Parse("00000000-0000-0000-0000-000000000202"), coordinates = (object?)null, observed_at = J.Iso(app.Clock.Now), accuracy_m = (double?)null, source = "qr" },
+            reporter_id = TestApp.StaffNo(15), source_message_id = (Guid?)null, created_at = J.Iso(app.Clock.Now),
+        }));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Equal("qr", (await r.Read()).GetProperty("location").GetProperty("source").GetString());
+    }
+
+    [Fact]
     public async Task Same_incident_id_is_deduplicated_and_conflicting_content_is_rejected()
     {
         var c = app.Admin();

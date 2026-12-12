@@ -27,7 +27,7 @@ export const closePanels = () => window.dispatchEvent(new Event('sentra:close-pa
 
 export function TopBar({ view, onView }: { view: View; onView: (v: View) => void }) {
   const { s } = useStore()
-  const { profile, signOut } = useAuth()
+  const { profile, signOut, guest } = useAuth()
   const newMsgs = [...new Set(s.messages.map(keyOf))].reduce((n, k) => n + unread(s, k).length, 0)
   const [reporting, setReporting] = useState(false)
   const open = s.incidents.filter(isOpen)
@@ -52,15 +52,16 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
         <button role="tab" aria-label={`Chat${newMsgs ? `, ${newMsgs} unread` : ''}`} aria-selected={view === 'chat'} onClick={() => { closePanels(); onView('chat') }}><MessageCircle size={17} /><span>Chat</span>
           {view !== 'chat' && newMsgs > 0 && <i className="badge">{newMsgs > 99 ? '99+' : newMsgs}</i>}</button>
         {profile.role === 'admin' && <button role="tab" aria-label="Admin" aria-selected={view === 'admin'} onClick={() => { closePanels(); onView('admin') }}><LayoutList size={17} /><span>Admin</span></button>}
-        <button role="tab" aria-label="Wristbands" aria-selected={view === 'nfc'} onClick={() => { closePanels(); onView('nfc') }}><Nfc size={17} /><span>Wristbands</span></button>
+        {!guest && <button role="tab" aria-label="Wristbands" aria-selected={view === 'nfc'} onClick={() => { closePanels(); onView('nfc') }}><Nfc size={17} /><span>Wristbands</span></button>}
       </div>
-      <button className="user-chip" onClick={() => { if (confirm(`Sign out ${profile.email}?`)) void signOut() }} title={`${profile.email} · sign out`} aria-label={`Signed in as ${profile.display_name}, ${profile.role}. Sign out`}>
+      {guest ? <button className="user-chip" onClick={() => void signOut()} title="Leave guest mode and sign in" aria-label="Guest, read-only. Sign in"><span><b>Guest</b><small>read-only · sign in</small></span><LogOut size={15} /></button>
+      : <button className="user-chip" onClick={() => { if (confirm(`Sign out ${profile.email}?`)) void signOut() }} title={`${profile.email} · sign out`} aria-label={`Signed in as ${profile.display_name}, ${profile.role}. Sign out`}>
         <span><b>{profile.display_name}</b><small>{profile.role}</small></span><LogOut size={15} />
-      </button>
-      <div className="report-wrap">
+      </button>}
+      {!guest && <div className="report-wrap">
         <button className="btn btn--primary btn--report" onClick={() => { closePanels(); setReporting((v) => !v) }} aria-expanded={reporting} aria-label="Report incident"><Plus size={18} /><span>Report incident</span></button>
         {reporting && <ReportForm onDone={() => setReporting(false)} />}
-      </div>
+      </div>}
     </header>
   )
 }
@@ -147,6 +148,7 @@ export const filterCount = (s: { categories: unknown[]; priorities: unknown[] })
 /** What the map shows: layers, department and severity filters, crowd forecast, demo controls. */
 export function FilterPanel({ onClose }: { onClose: () => void }) {
   const { s, d } = useStore()
+  const { guest } = useAuth()
   return (
     <div className="sheet filter-panel" role="dialog" aria-label="Map filters">
       <header className="sheet-head"><h2>Filters</h2>
@@ -179,7 +181,7 @@ export function FilterPanel({ onClose }: { onClose: () => void }) {
         <p className="hint">Critical alerts stay in the alert bar even when filtered out.</p>
       </section>
       {s.layers.includes('crowd') && <CrowdList />}
-      {!s.live && <details className="demo">
+      {!s.live && !guest && <details className="demo">
         <summary>Demo controls</summary>
         <button className="btn btn--ghost" onClick={() => d({ type: 'toggle_sim' })}>{s.simRunning ? <Pause size={14} /> : <Play size={14} />}{s.simRunning ? 'Pause simulation' : 'Resume simulation'}</button>
         <label className="field">Network state
