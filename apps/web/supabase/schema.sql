@@ -38,6 +38,7 @@ create table if not exists public.wristband_checks (
   user_id uuid not null references public.profiles (id) on delete cascade,
   checked_at timestamptz not null default now()
 );
+create index if not exists wristband_checks_recent on public.wristband_checks (user_id, checked_at desc);
 
 -- every new auth user gets a volunteer profile
 create or replace function public.handle_new_user() returns trigger
@@ -47,6 +48,8 @@ begin
   values (new.id, new.email, coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)));
   return new;
 end $$;
+-- only the auth.users trigger runs it; never callable through /rest/v1/rpc
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created after insert on auth.users for each row execute function public.handle_new_user();
 
@@ -60,13 +63,13 @@ alter table public.wristbands enable row level security;
 alter table public.wristband_checks enable row level security;
 
 drop policy if exists "profiles: own or admin" on public.profiles;
-create policy "profiles: own or admin" on public.profiles for select to authenticated using (id = auth.uid() or public.is_admin());
+create policy "profiles: own or admin" on public.profiles for select to authenticated using (id = (select auth.uid()) or (select public.is_admin()));
 drop policy if exists "profiles: admin edits" on public.profiles;
-create policy "profiles: admin edits" on public.profiles for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "profiles: admin edits" on public.profiles for update to authenticated using ((select public.is_admin())) with check ((select public.is_admin()));
 drop policy if exists "wristbands: admin reads" on public.wristbands;
-create policy "wristbands: admin reads" on public.wristbands for select to authenticated using (public.is_admin());
+create policy "wristbands: admin reads" on public.wristbands for select to authenticated using ((select public.is_admin()));
 drop policy if exists "checks: own" on public.wristband_checks;
-create policy "checks: own" on public.wristband_checks for select to authenticated using (user_id = auth.uid());
+create policy "checks: own" on public.wristband_checks for select to authenticated using (user_id = (select auth.uid()));
 -- no insert/update/delete policies: wristbands and checks change only through the functions below
 
 create or replace function public.hash_token(token text) returns text
@@ -129,7 +132,7 @@ grant execute on function public.issue_wristband(uuid), public.revoke_wristband(
 -- Supabase → Authentication → Hooks → Custom Access Token → public.custom_access_token_hook.
 -- A role change reaches the token at its next refresh (at most 1 h).
 create or replace function public.custom_access_token_hook(event jsonb) returns jsonb
-language plpgsql stable as $$
+language plpgsql stable set search_path = '' as $$
 declare r public.app_role;
 begin
   select role into r from public.profiles where id = (event ->> 'user_id')::uuid;
