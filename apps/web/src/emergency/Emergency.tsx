@@ -3,6 +3,7 @@ import { Flame, HeartPulse, QrCode, ShieldAlert, Siren, Users, Wifi, WifiOff, X 
 import { useAuth } from '../auth/AuthGate'
 import { zoneById } from '../data/venue'
 import { useStore } from '../store'
+import { ReportForm } from '../ui/Chrome'
 import type { Category } from '../types'
 import { isExpired, makeReport, statusOf, type Outbox } from './outbox'
 import { Scanner } from './Scanner'
@@ -17,6 +18,7 @@ const age = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))
 export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => void }) {
   const { s } = useStore()
   const { profile } = useAuth()
+  const [reported, setReported] = useState(false)
   const [zone, setZone] = useState(loadLastZone)
   const [scanning, setScanning] = useState(false)
   const [holding, setHolding] = useState(false)
@@ -85,6 +87,12 @@ export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => 
             <small className={stale ? 'is-stale' : undefined}>{zone ? `Confirmed ${age(now - Date.parse(zone.at))}${stale ? '. You may have moved, scan again.' : ''}` : 'Scan a zone code so help knows where you are.'}</small>
             <button type="button" className="em-btn" onClick={() => setScanning(true)}><QrCode size={20} />Scan zone code</button>
           </section>
+
+          <details className="em-inc">
+            <summary>Add details <small>optional · category, priority, place, photo, text</small></summary>
+            <ReportForm optional pinnable={false} onDone={() => setReported(true)} />
+            {reported && <p className="em-note">Incident created.</p>}
+          </details>
 
           <p className={`em-net${online ? '' : ' is-off'}`}>{online ? <Wifi size={18} /> : <WifiOff size={18} />}{s.live ? (online ? 'Hub connected' : 'Hub not reachable') : (online ? 'Simulated hub connected' : 'Simulated hub not reachable')}</p>
           <a className="em-link" href="#zone-codes">Print the zone codes</a>

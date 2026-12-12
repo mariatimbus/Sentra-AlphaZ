@@ -1,8 +1,6 @@
 // Reports from emergency mode are kept on the phone until the hub takes them.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ME } from '../data/chat'
-import { EVENT_ID } from '../data/venue'
-import { ApiError, call } from '../live'
+import { useCallback, useEffect, useState } from 'react'
+import { transmissions } from '../delivery'
 import type { Action, State } from '../store'
 import type { Category, Incident, Priority } from '../types'
 import { uuid } from '../uuid'
@@ -47,7 +45,6 @@ const load = (key: string): Pending[] => { try { return JSON.parse(localStorage.
 export function useOutbox(s: State, d: (a: Action) => void, owner: string, hub: boolean) {
   const key = `sentra:outbox:${hub ? 'live' : 'sim'}`
   const [items, setItems] = useState(() => load(key))
-  const busy = useRef(false)
   const save = useCallback((change: (l: Pending[]) => Pending[]) => setItems((l) => {
     const next = change(l).slice(-20)
     localStorage.setItem(key, JSON.stringify(next))
@@ -57,26 +54,31 @@ export function useOutbox(s: State, d: (a: Action) => void, owner: string, hub: 
 
   // runs on every store tick (1 s), so a queued report leaves as soon as the hub is back
   useEffect(() => {
-    if (busy.current) return
     const now = Date.now()
+    if (hub) {
+      const queue = transmissions(owner)
+      for (const item of items.filter(x => x.owner === owner)) {
+        const receipt = queue.find(item.id)
+        if (receipt) {
+          const state = receipt.state === 'queued' ? 'waiting' : receipt.state
+          if (state !== item.state) { set(item.id, { state, error: receipt.error }); return }
+        }
+      }
+    }
     const p = items.find((x) => x.owner === owner && x.state === 'waiting' && now >= x.sendAfter)
     if (!p) return
     if (isExpired(p, now)) return set(p.id, { state: 'expired' })
     if (!hub) {
       if (s.network !== 'hub_online') return
-      d({ type: 'create_incident', id: p.id, category: p.category, priority: p.priority, description: p.description, zoneId: p.location.zone_id, location: p.location })
+      d({ type: 'create_incident', id: p.id, category: p.category, priority: p.priority, description: p.description, zoneId: p.location.zone_id, location: p.location, createdAt: p.createdAt })
       return set(p.id, { state: 'sent' })
     }
-    if (!ME) return // staff record not loaded yet: the hub has not been reached
-    busy.current = true
-    call<Incident>('/api/incidents', {
-      id: p.id, event_id: EVENT_ID, category: p.category, priority: p.priority, description: p.description,
-      location: p.location, reporter_id: ME, source_message_id: null, created_at: p.createdAt,
-    }).then(
-      (i) => { d({ type: 'upsert', incidents: [i] }); set(p.id, { state: 'sent' }) },
-      // a refusal is final; no network or a server fault is retried (the id makes a resend safe)
-      (e: unknown) => { if (e instanceof ApiError && e.status < 500 && e.status !== 401) set(p.id, { state: 'failed', error: e.message }) },
-    ).finally(() => { busy.current = false })
+    const queue = transmissions(owner)
+    const receipt = queue.find(p.id)
+    if (receipt?.state === 'sent') return set(p.id, { state: 'sent' })
+    if (receipt?.state === 'failed') return set(p.id, { state: 'failed', error: receipt.error })
+    if (receipt?.state === 'expired') return set(p.id, { state: 'expired' })
+    if (!receipt) d({ type: 'create_incident', id: p.id, category: p.category, priority: p.priority, description: p.description, zoneId: p.location.zone_id, location: p.location, createdAt: p.createdAt })
   }, [items, s.now, s.network, owner, hub, d, set])
 
   return {
