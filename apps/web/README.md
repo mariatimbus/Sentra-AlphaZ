@@ -1,9 +1,35 @@
 # Web Command Center · A / M4
 
-Stack propus: React + TypeScript + Vite + SignalR.
-
-Director rezervat componentei; aplicația nu este încă inițializată.
+React 19 + TypeScript + Vite 8 + three.js (@react-three/fiber, drei, postprocessing). Node 22.
 
 [Taskuri originale](../../docs/tasks/SENTRA_M4_Frontend_Product_Tasks.md) · [Contracte](../../shared/contracts/) · [Colaborare](../../docs/collaboration.md)
 
-La implementare adăugați versiunile SDK, configurarea locală și comenzile reale de pornire/testare.
+## Pornire
+
+```bash
+cd apps/web
+npm install
+npm run dev        # http://localhost:5173
+npm test           # vitest: dispatch, alerte, escaladare, hub deconectat
+npm run build      # dist/ servit local de Edge Hub, fără internet
+```
+
+Fonturile (Anton, Montserrat, JetBrains Mono) sunt în `public/fonts/`; bundle-ul nu folosește CDN. După `npm install`, aplicația rulează complet offline.
+
+## Ce există
+
+- Hartă 3D a festivalului Beach, Please! (Nibiru, Costinești): harta oficială FESTIVAL MAP retrasată în 3D la detaliu (`src/data/layout.ts`, coordonate în pixeli ai hărții oficiale), văzută implicit exact din unghiul ei izometric; geometria e un singur mesh colorat plat (`src/map/geo.ts`). Peste ea: incidente, staff, aglomerare (strat oprit implicit), rețea mesh, arc de dispatch.
+- Explorare (lupa din colțul hărții): ~110 locuri din legenda hărții oficiale (`src/data/pois.ts`, toate poziții estimate, ±10 m), căutare, filtre pe categorii, rută pe alei cu distanță și timp (`src/data/nav.ts`). Moduri cameră: Drone, Map (ortografic, de sus), Walk (persoana întâi, WASD, coliziuni cu clădirile din `src/data/solids.ts`), Tour. Minimap și buton pentru harta oficială originală.
+- Alert Center (alertele critice/urgente rămân până la Ack, filtrele nu le ascund; escaladare automată după 3 min), coadă incidente, detaliu cu AI Commander (incertitudine, câmpuri lipsă, review uman), dispatch cu motive și excluderi, override manual, escaladare, rezolvare confirmată, timeline (livrare / AI / supervisor / teren / sistem), raportare manuală.
+- Stare rețea: hub online / date vechi / hub deconectat (blochează asignarea cu mesaj de recuperare).
+
+## Date
+
+Două moduri, alese de `VITE_API_URL` din `.env`:
+
+- **Live** (`VITE_API_URL=http://localhost:5080`, sau IP-ul laptopului cu backend-ul când deschizi de pe telefon): `src/live.ts` încarcă evenimentul, incidentele, staff-ul, canalele și mesajele din `backend/` (M4-13), primește schimbările prin SignalR `/hubs/operations` (M4-15) și trimite acțiunile (repartizare, stare, raport nou, mesaj) prin REST, cu `expected_version`. Erorile serverului (de ex. conflict de versiune) apar în panoul incidentului. Mesajele trimise fără conexiune rămân „queued” și pleacă la reconectare. Simularea e oprită.
+- **Simulare** (`VITE_API_URL` gol): `src/data/seed.ts` generează date sintetice conforme cu `shared/contracts/`; `src/store.ts` conține motorul de simulare (mișcarea staffului, aglomerație, rapoarte noi).
+
+În ambele moduri ranking-ul de dispatch afișat e regula locală din `store.ts`; backend-ul verifică oricum repartizarea (disponibil, poziție recentă, liber).
+
+Paleta vine de pe beach-please.ro; fontul lor de display („gravity”) este licențiat, așa că folosim Anton ca înlocuitor liber.

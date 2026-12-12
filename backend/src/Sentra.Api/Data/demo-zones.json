@@ -1,0 +1,132 @@
+[
+ {
+  "id": "00000000-0000-0000-0000-000000000201",
+  "name": "Main Stage",
+  "short": "MAIN",
+  "kind": "stage",
+  "capacity": 25000,
+  "latitude": 44.248399,
+  "longitude": 28.635947,
+  "radius_m": 54
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000202",
+  "name": "Essence Stage",
+  "short": "ESSENCE",
+  "kind": "stage",
+  "capacity": 8000,
+  "latitude": 44.247943,
+  "longitude": 28.633403,
+  "radius_m": 33
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000203",
+  "name": "Restaurants",
+  "short": "FOOD",
+  "kind": "hospitality",
+  "capacity": 4000,
+  "latitude": 44.246389,
+  "longitude": 28.634548,
+  "radius_m": 41
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000204",
+  "name": "Check-in · beach",
+  "short": "CHECK-IN",
+  "kind": "gate",
+  "capacity": 3000,
+  "latitude": 44.250916,
+  "longitude": 28.630426,
+  "radius_m": 37
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000205",
+  "name": "VIP platform",
+  "short": "VIP",
+  "kind": "hospitality",
+  "capacity": 1200,
+  "latitude": 44.248247,
+  "longitude": 28.637407,
+  "radius_m": 33
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000206",
+  "name": "Hospital",
+  "short": "MED",
+  "kind": "service",
+  "capacity": 80,
+  "latitude": 44.247233,
+  "longitude": 28.63771,
+  "radius_m": 14
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000207",
+  "name": "Staff HQ (assumed)",
+  "short": "HQ",
+  "kind": "service",
+  "capacity": 60,
+  "latitude": 44.249671,
+  "longitude": 28.634708,
+  "radius_m": 16
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000208",
+  "name": "Camping",
+  "short": "CAMP",
+  "kind": "camp",
+  "capacity": 12000,
+  "latitude": 44.245532,
+  "longitude": 28.634534,
+  "radius_m": 144
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000209",
+  "name": "Camping check-in",
+  "short": "CAMP IN",
+  "kind": "gate",
+  "capacity": 800,
+  "latitude": 44.245766,
+  "longitude": 28.631031,
+  "radius_m": 17
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000210",
+  "name": "Ferris wheel",
+  "short": "FUN",
+  "kind": "hospitality",
+  "capacity": 1500,
+  "latitude": 44.246186,
+  "longitude": 28.636361,
+  "radius_m": 20
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000211",
+  "name": "Tram Stage",
+  "short": "TRAM",
+  "kind": "stage",
+  "capacity": 3000,
+  "latitude": 44.24683,
+  "longitude": 28.632088,
+  "radius_m": 20
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000212",
+  "name": "Parking",
+  "short": "PARK",
+  "kind": "parking",
+  "capacity": 3000,
+  "latitude": 44.244656,
+  "longitude": 28.641909,
+  "radius_m": 138
+ },
+ {
+  "id": "00000000-0000-0000-0000-000000000213",
+  "name": "Entrance from Costinești",
+  "short": "ENTRY",
+  "kind": "gate",
+  "capacity": 2500,
+  "latitude": 44.249736,
+  "longitude": 28.631752,
+  "radius_m": 22
+ }
+]

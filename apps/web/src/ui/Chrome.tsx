@@ -1,0 +1,181 @@
+import { useState } from 'react'
+import { LayoutList, LogOut, Map as MapIcon, MessageCircle, Nfc, Pause, Play, Plus, Wifi, WifiOff, X } from 'lucide-react'
+import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState } from '../store'
+import { keyOf } from '../data/chat'
+import type { View } from '../App'
+import { useAuth } from '../auth/AuthGate'
+import { ZONES } from '../data/venue'
+import { CATEGORY_LABEL, PRIORITY_COLOR } from '../theme'
+import type { Category, Priority } from '../types'
+
+export const ago = (ms: number) => {
+  const s = Math.max(0, Math.round(ms / 1000))
+  if (s < 60) return `${s}s ago`
+  const m = Math.floor(s / 60)
+  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`
+}
+export const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+const NET: Record<NetworkState, { label: string; detail: string }> = {
+  hub_online: { label: 'Hub online', detail: 'Local network, no internet (expected)' },
+  stale: { label: 'Data stale', detail: 'Hub reachable, no updates' },
+  hub_lost: { label: 'Hub offline', detail: 'Showing last known state' },
+}
+
+/** closes the map's floating panels so a new sheet never opens on top of another */
+export const closePanels = () => window.dispatchEvent(new Event('sentra:close-panels'))
+
+export function TopBar({ view, onView }: { view: View; onView: (v: View) => void }) {
+  const { s } = useStore()
+  const { profile, signOut } = useAuth()
+  const newMsgs = [...new Set(s.messages.map(keyOf))].reduce((n, k) => n + unread(s, k).length, 0)
+  const [reporting, setReporting] = useState(false)
+  const open = s.incidents.filter(isOpen)
+  const unacked = alertsOf(s).length
+  const available = s.staff.filter((p) => p.status === 'available').length
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="brand-mark">SENTRA</span>
+        <span className="brand-event">Beach, Please!</span>
+      </div>
+      <div className={`net net--${s.network}`} role="status" aria-live="polite" title={`${NET[s.network].detail} · last sync ${ago(s.now - s.lastSync)}`}>
+        {s.network === 'hub_lost' ? <WifiOff size={15} /> : <Wifi size={15} />}<b>{NET[s.network].label}</b>
+      </div>
+      <dl className="kpis">
+        <div><dt>Open</dt><dd>{open.length}</dd></div>
+        <div className={unacked ? 'kpi--alert' : ''}><dt>To acknowledge</dt><dd>{unacked}</dd></div>
+        <div><dt>Staff free</dt><dd>{available}<small>/{s.staff.filter((p) => p.status !== 'off_duty').length}</small></dd></div>
+      </dl>
+      <div className="views" role="tablist" aria-label="View">
+        <button role="tab" aria-label="Map" aria-selected={view === 'map'} onClick={() => onView('map')}><MapIcon size={17} /><span>Map</span></button>
+        <button role="tab" aria-label={`Chat${newMsgs ? `, ${newMsgs} unread` : ''}`} aria-selected={view === 'chat'} onClick={() => { closePanels(); onView('chat') }}><MessageCircle size={17} /><span>Chat</span>
+          {view !== 'chat' && newMsgs > 0 && <i className="badge">{newMsgs > 99 ? '99+' : newMsgs}</i>}</button>
+        {profile.role === 'admin' && <button role="tab" aria-label="Admin" aria-selected={view === 'admin'} onClick={() => { closePanels(); onView('admin') }}><LayoutList size={17} /><span>Admin</span></button>}
+        <button role="tab" aria-label="Wristbands" aria-selected={view === 'nfc'} onClick={() => { closePanels(); onView('nfc') }}><Nfc size={17} /><span>Wristbands</span></button>
+      </div>
+      <button className="user-chip" onClick={() => { if (confirm(`Sign out ${profile.email}?`)) void signOut() }} title={`${profile.email} · sign out`} aria-label={`Signed in as ${profile.display_name}, ${profile.role}. Sign out`}>
+        <span><b>{profile.display_name}</b><small>{profile.role}</small></span><LogOut size={15} />
+      </button>
+      <div className="report-wrap">
+        <button className="btn btn--primary btn--report" onClick={() => { closePanels(); setReporting((v) => !v) }} aria-expanded={reporting} aria-label="Report incident"><Plus size={18} /><span>Report incident</span></button>
+        {reporting && <ReportForm onDone={() => setReporting(false)} />}
+      </div>
+    </header>
+  )
+}
+
+function ReportForm({ onDone }: { onDone: () => void }) {
+  const { d } = useStore()
+  const [category, setCategory] = useState<Category | ''>('')
+  const [priority, setPriority] = useState<Priority | ''>('')
+  const [zoneId, setZone] = useState(ZONES[0].id)
+  const [description, setDesc] = useState('')
+  const [err, setErr] = useState('')
+  return (
+    <form className="report-form" noValidate onSubmit={(e) => {
+      e.preventDefault()
+      if (!category || !priority) return setErr('Choose a category and a priority; the supervisor decides these, not the form.')
+      if (description.trim().length < 5) return setErr('Describe what happened (at least 5 characters).')
+      d({ type: 'create_incident', category, priority, zoneId, description: description.trim() })
+      onDone()
+    }}>
+      <h3>New incident</h3>
+      <label>Category<select required value={category} onChange={(e) => { setCategory(e.target.value as Category); setErr('') }}>
+        <option value="" disabled>Choose…</option>
+        {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+      </select></label>
+      <label>Priority<select required value={priority} onChange={(e) => { setPriority(e.target.value as Priority); setErr('') }}>
+        <option value="" disabled>Choose…</option>
+        {(['critical', 'urgent', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
+      </select></label>
+      <label>Zone<select value={zoneId} onChange={(e) => setZone(e.target.value)}>
+        {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+      </select></label>
+      <label>What happened<textarea rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
+      {err && <p className="form-err" role="alert">{err}</p>}
+      <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary">Create</button></div>
+    </form>
+  )
+}
+
+const LAYERS: [Layer, string][] = [['incidents', 'Incidents'], ['staff', 'Staff'], ['crowd', 'Crowd forecast'], ['mesh', 'Mesh network']]
+
+/** Number of active map filters, for the badge on the Filters button. */
+export const filterCount = (s: { categories: unknown[]; priorities: unknown[] }) => s.categories.length + s.priorities.length
+
+/** What the map shows: layers, department and severity filters, crowd forecast, demo controls. */
+export function FilterPanel({ onClose }: { onClose: () => void }) {
+  const { s, d } = useStore()
+  return (
+    <div className="sheet filter-panel" role="dialog" aria-label="Map filters">
+      <header className="sheet-head"><h2>Filters</h2>
+        {filterCount(s) > 0 && <button className="btn btn--sm" onClick={() => { s.categories.forEach((v) => d({ type: 'toggle_category', value: v })); s.priorities.forEach((v) => d({ type: 'toggle_priority', value: v })) }}>Clear</button>}
+        <button className="icon-btn" onClick={onClose} aria-label="Close filters"><X size={16} /></button>
+      </header>
+      <section>
+        <h3>Show on map</h3>
+        <div className="chips">
+          {LAYERS.map(([k, label]) => <button key={k} className={`chip${s.layers.includes(k) ? ' is-on' : ''}`} aria-pressed={s.layers.includes(k)} onClick={() => d({ type: 'toggle_layer', value: k })}>{label}</button>)}
+        </div>
+      </section>
+      <section>
+        <h3>Severity</h3>
+        <div className="chips">
+          {(['critical', 'urgent', 'normal', 'low'] as Priority[]).map((p) => (
+            <button key={p} className={`chip${s.priorities.includes(p) ? ' is-on' : ''}`} aria-pressed={s.priorities.includes(p)} onClick={() => d({ type: 'toggle_priority', value: p })}>
+              <i className="sev-dot" style={{ background: PRIORITY_COLOR[p] }} />{p}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3>Department</h3>
+        <div className="chips">
+          {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
+            <button key={c} className={`chip${s.categories.includes(c) ? ' is-on' : ''}`} aria-pressed={s.categories.includes(c)} onClick={() => d({ type: 'toggle_category', value: c })}>{CATEGORY_LABEL[c]}</button>
+          ))}
+        </div>
+        <p className="hint">Critical alerts stay in the alert bar even when filtered out.</p>
+      </section>
+      {s.layers.includes('crowd') && <CrowdList />}
+      {!s.live && <details className="demo">
+        <summary>Demo controls</summary>
+        <button className="btn btn--ghost" onClick={() => d({ type: 'toggle_sim' })}>{s.simRunning ? <Pause size={14} /> : <Play size={14} />}{s.simRunning ? 'Pause simulation' : 'Resume simulation'}</button>
+        <label className="field">Network state
+          <select value={s.network} onChange={(e) => d({ type: 'set_network', value: e.target.value as NetworkState })}>
+            <option value="hub_online">Hub online</option><option value="stale">Data stale</option><option value="hub_lost">Hub disconnected</option>
+          </select>
+        </label>
+      </details>}
+    </div>
+  )
+}
+
+function CrowdList() {
+  const { s, d } = useStore()
+  return (
+    <section>
+      <h3>Crowd in 10 min <span className="tag-sim">sim</span></h3>
+      <ul className="crowd">
+        {ZONES.map((z) => {
+          const f = s.crowd.find((c) => c.zone_id === z.id)
+          if (!f) return null
+          const unknown = f.estimated_count === null || f.quality !== 'known'
+          const r = unknown ? 0 : f.estimated_count! / f.capacity
+          const lvl = unknown ? 'unknown' : r > 0.8 ? 'high' : r > 0.5 ? 'mod' : 'free'
+          return (
+            <li key={z.id}>
+              <button className={`crowd-row${s.selectedZone === z.id ? ' is-sel' : ''}`} onClick={() => d({ type: 'select_zone', id: z.id })}>
+                <span className="crowd-name">{z.name}</span>
+                <span className={`crowd-val crowd-val--${lvl}`}>{unknown ? 'Unknown' : `${Math.round(r * 100)}%`}</span>
+                <span className="crowd-bar"><i className={`crowd-fill--${lvl}`} style={{ width: `${Math.min(100, r * 100)}%` }} /></span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!s.crowd.length && <p className="hint">No crowd estimates yet. They come from the AI service.</p>}
+    </section>
+  )
+}

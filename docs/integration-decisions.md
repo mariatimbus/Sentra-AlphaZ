@@ -20,3 +20,11 @@ Propuneri inițiale incluse în setup:
 - API-uri suplimentare: autentificare, overview, canale, network health, rapoarte, management evenimente; de adăugat de proprietarii componentelor.
 
 Schimbările de contract se fac prin PR împreună cu mock-uri și validare, apoi se actualizează consumatorii.
+
+## Implemented in `backend/` v0.1 (proposal; to review with the team)
+
+- **State machine:** `backend/README.md`. Only an authorised supervisor (`app_role=admin`) can resolve or cancel. The escalation engine escalates and never resolves.
+- **Auth:** Supabase access tokens, with the role in the `app_role` claim (hook in `apps/web/supabase/schema.sql`). An account becomes staff in an event through its email.
+- **Idempotency:** `request_id` on assign, acknowledge and status. The incident and message ids serve as dedupe keys on create. Optimistic versions answer 409 `version_conflict`.
+- **Gateway → hub:** `shared/protocols/gateway.md`. HMAC-SHA256 per envelope and per device key. Dedupe on (event_id, message_id). `delivered` only on the recipient's ACK.
+- **AI:** 3 s timeout. If it fails, the dispatch proposal comes from local rules (header `X-Sentra-Dispatch-Source`). Analyses are proposals only (`requires_human_review: true` is mandatory).
