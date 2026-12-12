@@ -13,7 +13,7 @@ export interface Location {
   coordinates: { latitude: number; longitude: number } | null
   observed_at: string
   accuracy_m: number | null
-  source: 'gps' | 'manual' | 'unknown'
+  source: 'gps' | 'manual' | 'qr' | 'unknown' // qr: the person scanned a zone code
 }
 
 export interface Incident {

@@ -6,7 +6,7 @@ public enum Priority { Critical, Urgent, Normal, Low }
 public enum IncidentStatus { Reported, Reviewed, Assigned, Acknowledged, InProgress, Escalated, Resolved, Cancelled }
 public enum StaffStatus { Available, Busy, OfflineUnknown, OffDuty }
 public enum DeliveryState { Queued, Relayed, Delivered, Read, Expired, Failed }
-public enum LocationSource { Gps, Manual, Unknown }
+public enum LocationSource { Gps, Manual, Unknown, Qr }
 public enum AppRole { Volunteer, Admin }
 
 public static class Roles

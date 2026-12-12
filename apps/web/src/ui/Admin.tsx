@@ -9,27 +9,31 @@ import { ago } from './Chrome'
 import { Avatar, SERVER_ICON as ICON } from './Chat'
 import { Insights } from './Insights'
 import { Twin } from './Twin'
+import { Risk } from './Risk'
+import type { AdminTab } from './Rail'
 import { API, call } from '../live'
 import { EVENT_ID } from '../data/venue'
 import type { Staff } from '../types'
 
 type Show = 'open' | 'closed' | 'all'
+const TITLE: Record<AdminTab, string> = { incidents: 'Incident log', people: 'Teams', insights: 'Reports', risk: 'Line-up risk', twin: 'What-if' }
 
-export function Admin({ active, onShowOnMap }: { active: boolean; onShowOnMap: () => void }) {
-  const [tab, setTab] = useState<'incidents' | 'people' | 'insights' | 'twin'>('incidents')
+export function Admin({ active, tab, onTab, onShowOnMap }: { active: boolean; tab: AdminTab; onTab: (t: AdminTab) => void; onShowOnMap: () => void }) {
   const [twinOpened, setTwinOpened] = useState(false) // the what-if copy (and its second 3D map) only exists once asked for, then survives tab switches
+  if (tab === 'twin' && !twinOpened) setTwinOpened(true)
   return (
     <section className="admin" aria-label="Admin" hidden={!active}>
       <header className="admin-head">
-        <h1>Admin</h1>
+        <h1>{TITLE[tab]}</h1>
         <div className="views" role="tablist" aria-label="Admin section">
-          <button role="tab" aria-selected={tab === 'incidents'} onClick={() => setTab('incidents')}>Incidents</button>
-          <button role="tab" aria-selected={tab === 'people'} onClick={() => setTab('people')}>People &amp; servers</button>
-          <button role="tab" aria-selected={tab === 'insights'} onClick={() => setTab('insights')}>Insights</button>
-          <button role="tab" aria-selected={tab === 'twin'} onClick={() => { setTab('twin'); setTwinOpened(true) }}>What-if</button>
+          <button role="tab" aria-selected={tab === 'incidents'} onClick={() => onTab('incidents')}>Incidents</button>
+          <button role="tab" aria-selected={tab === 'people'} onClick={() => onTab('people')}>People &amp; servers</button>
+          <button role="tab" aria-selected={tab === 'insights'} onClick={() => onTab('insights')}>Insights</button>
+          <button role="tab" aria-selected={tab === 'risk'} onClick={() => onTab('risk')}>Line-up risk</button>
+          <button role="tab" aria-selected={tab === 'twin'} onClick={() => onTab('twin')}>What-if</button>
         </div>
       </header>
-      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : tab === 'insights' ? <Insights /> : null}
+      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : tab === 'insights' ? <Insights /> : tab === 'risk' ? <Risk /> : null}
       {twinOpened && <div hidden={tab !== 'twin'}><Twin active={active && tab === 'twin'} /></div>}
     </section>
   )
