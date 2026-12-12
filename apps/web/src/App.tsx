@@ -1,6 +1,6 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { ChevronUp } from 'lucide-react'
-import { alertsOf, initialState, isOpen, reducer, Store } from './store'
+import { alertsOf, guestMay, initialState, isOpen, reducer, Store, type Action } from './store'
 import { VenueMap } from './map/VenueMap'
 import { TopBar } from './ui/Chrome'
 import { AlertCenter, Detail, Queue } from './ui/IncidentPanel'
@@ -13,11 +13,13 @@ import { API, useLive } from './live'
 export type View = 'map' | 'chat' | 'admin' | 'nfc'
 
 export default function App() {
-  const [s, local] = useReducer(reducer, undefined, () => initialState(Date.now(), !!API))
-  const d = useLive(s, local)
+  const { profile, guest } = useAuth()
+  const [s, local] = useReducer(reducer, undefined, () => initialState(Date.now(), !!API && !guest))
+  const act = useLive(s, local, !guest) // a guest never talks to the hub: they look at the simulation
+  const d = useCallback((a: Action) => { if (!guest || guestMay(a)) act(a) }, [guest, act])
   const [sheet, setSheet] = useState(false) // phones: incident sheet pulled up
   const [view, setView] = useState<View>('map')
-  const admin = useAuth().profile.role === 'admin'
+  const admin = profile.role === 'admin'
   useEffect(() => {
     const t = setInterval(() => local({ type: 'tick', now: Date.now(), rand: Math.random() }), 1000)
     return () => clearInterval(t)
@@ -29,7 +31,7 @@ export default function App() {
     <Store.Provider value={{ s, d }}>
       <div className={`app net-${s.network} view-${view}`}>
         <TopBar view={view} onView={setView} />
-        <main className="stage"><VenueMap active={view === 'map'} /><Chat active={view === 'chat'} />{admin && <Admin active={view === 'admin'} onShowOnMap={() => setView('map')} />}<Wristbands active={view === 'nfc'} /></main>
+        <main className="stage"><VenueMap active={view === 'map'} /><Chat active={view === 'chat'} />{admin && <Admin active={view === 'admin'} onShowOnMap={() => setView('map')} />}{!guest && <Wristbands active={view === 'nfc'} />}</main>
         <aside className={`panel${sheet ? ' is-up' : ''}${s.selectedIncident ? ' has-sel' : ''}`} aria-label="Incidents">
           <button className="sheet-handle" onClick={() => setSheet((v) => !v)} aria-expanded={sheet}>
             <i />

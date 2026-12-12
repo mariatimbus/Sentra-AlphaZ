@@ -1,13 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { LogIn, Nfc } from 'lucide-react'
+import { Eye, LogIn, Nfc } from 'lucide-react'
 import { devToken, supabase, type Profile } from './supabase'
 import { nfcSupported, parseWristband, readTag } from './wristband'
 import { Wristbands } from '../ui/Wristbands'
 
-interface Auth { profile: Profile; signOut: () => Promise<void> }
+interface Auth { profile: Profile; signOut: () => Promise<void>; guest?: boolean }
 const AuthCtx = createContext<Auth | null>(null)
 const DEV_PROFILE: Profile = { id: 'sim-admin', email: 'sim-admin@sentra.local', display_name: 'Local preview admin', role: 'admin' }
+// Guest: looks around the simulation without an account. Read-only (see guestMay), no hub and no Supabase data.
+const GUEST_PROFILE: Profile = { id: 'guest', email: '', display_name: 'Guest', role: 'volunteer' }
+const GUEST_KEY = 'sentra:guest'
 export const useAuth = () => useContext(AuthCtx)!
 
 // A verified wristband keeps the console open for 12 h on this device, also offline (same window as has_recent_wristband()).
@@ -20,6 +23,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [err, setErr] = useState('')
   const [wbOk, setWbOk] = useState(false)
+  const [guest, setGuest] = useState(() => sessionStorage.getItem(GUEST_KEY) === '1')
   const [bootstrap, setBootstrap] = useState(false) // admin without any wristband yet: may only write their own
 
   useEffect(() => {
@@ -49,11 +53,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     await supabase?.auth.signOut()
   }, [uid])
 
+  const enterGuest = () => { sessionStorage.setItem(GUEST_KEY, '1'); setGuest(true) }
+  const leaveGuest = async () => { sessionStorage.removeItem(GUEST_KEY); location.reload() } // a fresh page: tearing the 3D map down in place throws
+  if (guest) return <AuthCtx.Provider value={{ profile: GUEST_PROFILE, signOut: leaveGuest, guest: true }}>{children}</AuthCtx.Provider>
+
   // Local preview only (npm run dev + VITE_DEV_TOKEN): skip login and act as the demo admin. Never active in a production build.
   if (devToken) return <AuthCtx.Provider value={{ profile: DEV_PROFILE, signOut: async () => {} }}>{children}</AuthCtx.Provider>
-  if (!supabase) return <Setup />
+  if (!supabase) return <Setup onGuest={enterGuest} />
   if (session === undefined) return <Shell><p className="hint">Loading…</p></Shell>
-  if (!session) return <Login />
+  if (!session) return <Login onGuest={enterGuest} />
   if (!profile) return <Shell>{err ? <><p className="form-err" role="alert">{err}</p><button className="btn" onClick={signOut}>Sign out</button></> : <p className="hint">Loading your profile…</p>}</Shell>
   const auth = { profile, signOut }
   if (!wbOk) {
@@ -71,11 +79,21 @@ function Shell({ children, step }: { children: ReactNode; step?: string }) {
         {step && <p className="gate-step">{step}</p>}
         {children}
       </div>
+      <a className="gate-about" href="/about">What is SENTRA?</a>
     </main>
   )
 }
 
-function Setup() {
+function GuestButton({ onGuest }: { onGuest: () => void }) {
+  return (
+    <div className="gate-guest">
+      <button type="button" className="btn btn--big" onClick={onGuest}><Eye size={18} />Look around as a guest</button>
+      <p className="hint">No account needed. Simulated data, read-only.</p>
+    </div>
+  )
+}
+
+function Setup({ onGuest }: { onGuest: () => void }) {
   return (
     <Shell step="Setup">
       <h1>Connect Supabase</h1>
@@ -84,11 +102,12 @@ function Setup() {
         <li>Run <code>apps/web/supabase/schema.sql</code> in the Supabase SQL editor.</li>
         <li>Restart <code>npm run dev</code>.</li>
       </ol>
+      <GuestButton onGuest={onGuest} />
     </Shell>
   )
 }
 
-function Login() {
+function Login({ onGuest }: { onGuest: () => void }) {
   const [mode, setMode] = useState<'in' | 'up'>('in')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -114,6 +133,7 @@ function Login() {
         <button className="btn btn--primary btn--big" disabled={busy}><LogIn size={18} />{busy ? 'Please wait…' : mode === 'in' ? 'Continue' : 'Create account'}</button>
       </form>
       <button className="link" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setMsg(null) }}>{mode === 'in' ? 'New here? Create an account' : 'I already have an account'}</button>
+      <GuestButton onGuest={onGuest} />
     </Shell>
   )
 }

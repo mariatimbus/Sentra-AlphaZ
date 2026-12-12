@@ -5,10 +5,12 @@ import { zoneById } from '../data/venue'
 import { CATEGORY_LABEL, PRIORITY_COLOR, STATUS_LABEL } from '../theme'
 import type { Incident } from '../types'
 import { ago, hhmm } from './Chrome'
+import { useAuth } from '../auth/AuthGate'
 
 
 export function AlertCenter() {
   const { s, d } = useStore()
+  const { guest } = useAuth()
   const alerts = alertsOf(s)
   const top = alerts[0]
   const left = top ? ESCALATE_AFTER_MS - (s.now - Date.parse(top.created_at)) : 0
@@ -24,7 +26,7 @@ export function AlertCenter() {
               {top.priority === 'critical' && top.status !== 'escalated' && left > 0 && ` · escalates in ${Math.ceil(left / 1000)}s`}
             </span>
           </button>
-          <button className="btn btn--ack" onClick={() => d({ type: 'ack_alert', incidentId: top.id })} aria-label="Acknowledge oldest alert"><Check size={14} />Ack</button>
+          {!guest && <button className="btn btn--ack" onClick={() => d({ type: 'ack_alert', incidentId: top.id })} aria-label="Acknowledge oldest alert"><Check size={14} />Ack</button>}
         </>
       ) : <span className="alert-body"><b>All alerts acknowledged</b></span>}
     </section>
@@ -33,6 +35,7 @@ export function AlertCenter() {
 
 export function Queue() {
   const { s, d } = useStore()
+  const { guest } = useAuth()
   const alerted = new Set(alertsOf(s).map((i) => i.id))
   const list = visibleIncidents(s).sort((a, b) =>
     Number(isOpen(b)) - Number(isOpen(a)) || PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || b.created_at.localeCompare(a.created_at))
@@ -53,7 +56,7 @@ export function Queue() {
                 </span>
               </span>
             </button>
-            {alerted.has(i.id) && <button className="btn btn--ack" onClick={() => d({ type: 'ack_alert', incidentId: i.id })} aria-label={`Acknowledge ${CATEGORY_LABEL[i.category]} alert`}><Check size={14} />Ack</button>}
+            {!guest && alerted.has(i.id) && <button className="btn btn--ack" onClick={() => d({ type: 'ack_alert', incidentId: i.id })} aria-label={`Acknowledge ${CATEGORY_LABEL[i.category]} alert`}><Check size={14} />Ack</button>}
           </li>
         ))}
       </ol>
@@ -63,6 +66,7 @@ export function Queue() {
 
 export function Detail() {
   const { s, d } = useStore()
+  const { guest } = useAuth()
   const inc = s.incidents.find((i) => i.id === s.selectedIncident)
   const [override, setOverride] = useState('')
   const [resolving, setResolving] = useState(false)
@@ -91,7 +95,7 @@ export function Detail() {
       {ai ? (
         <div className="ai">
           <h4><Sparkles size={14} />AI Commander <span className="tag-sim">{inc.assignee_id ? 'decided by supervisor' : 'proposal'}</span>
-            {open && inc.status === 'reported' && <button className="btn btn--sm" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'reviewed' })}><Check size={13} />Confirm</button>}</h4>
+            {!guest && open && inc.status === 'reported' && <button className="btn btn--sm" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'reviewed' })}><Check size={13} />Confirm</button>}</h4>
           <p className="ai-line">Suggests <b>{ai.category ? CATEGORY_LABEL[ai.category] : '—'}</b> · <b>{ai.priority_suggestion ?? '—'}</b> → {ai.recommended_department ?? 'no department'}</p>
           <p className="ai-why">{ai.explanation}</p>
           <p className="ai-conf"><CircleHelp size={13} />{ai.confidence === null ? 'No confidence given' : `Confidence ${Math.round(ai.confidence * 100)}%`} · needs your review</p>
@@ -101,7 +105,7 @@ export function Detail() {
         <div className="ai ai--none"><h4><Sparkles size={14} />AI Commander</h4><p>No AI analysis for this incident. Manual triage only.</p></div>
       )}
 
-      {open && (
+      {!guest && open && (
         <div className="dispatch">
           <h4><UserCheck size={14} />Dispatch</h4>
           {assignee && (
@@ -133,11 +137,11 @@ export function Detail() {
 
       {open && resolving && <ResolveConfirm key={inc.id} onCancel={() => setResolving(false)}
         onConfirm={(reason) => { d({ type: 'set_status', incidentId: inc.id, status: 'resolved', reason }); setResolving(false) }} />}
-      <div className="actions">
+      {!guest && <div className="actions">
         {open && inc.status !== 'escalated' && <button className="btn btn--warn" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'escalated' })}><ChevronRight size={14} />Escalate</button>}
         {open && !resolving && <button className="btn" onClick={() => setResolving(true)}><Check size={14} />Confirm resolved</button>}
         {!open && <button className="btn" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'reported' })}>Reopen</button>}
-      </div>
+      </div>}
       <Timeline />
     </section>
   )

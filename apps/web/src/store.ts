@@ -8,6 +8,10 @@ import { uuid } from './uuid'
 /** Where a new report happened: a GPS fix or a point pinned on the map (ground metres). */
 export interface ReportAt { x: number; z: number; accuracy: number | null; source: 'gps' | 'manual' }
 
+/** Actions that only change what is on screen; a guest may run these and nothing else. */
+const VIEW_ACTIONS: Action['type'][] = ['select_incident', 'select_zone', 'toggle_category', 'toggle_priority', 'toggle_layer', 'read', 'clear_error', 'tick']
+export const guestMay = (a: Action) => VIEW_ACTIONS.includes(a.type)
+
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
 
