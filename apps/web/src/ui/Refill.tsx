@@ -1,7 +1,7 @@
 // Stalls and bars: where the people are right now and in 15 minutes, so restocking goes to the right place first.
 import { useMemo } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp } from 'lucide-react'
-import { seed } from '../data/seed'
+import { simulatedCrowd } from '../crowdModel'
 import { useStore } from '../store'
 import { POIS } from '../data/pois'
 import { ZONES } from '../data/venue'
@@ -15,14 +15,14 @@ export function Refill() {
   const { s } = useStore()
   // no forecasts from the AI service yet: show the simulated crowd, and say so (as the what-if does)
   const synthetic = s.crowd.length === 0
-  const crowd = useMemo(() => (synthetic ? seed(Date.now()).crowd : s.crowd), [synthetic, s.crowd])
+  const crowd = useMemo(() => (synthetic ? simulatedCrowd(s.now) : s.crowd), [synthetic, s.crowd, Math.floor(s.now / 300_000)])
   const rows = useMemo(() => refillRows(crowd, VENDORS), [crowd])
   const zones = ZONES.map((z) => ({ z, c: crowd.filter((c) => c.zone_id === z.id && c.estimated_count !== null).sort((a, b) => b.observed_at.localeCompare(a.observed_at))[0] }))
     .filter((x) => x.c).sort((a, b) => b.c!.estimated_count! / b.z.capacity - a.c!.estimated_count! / a.z.capacity).slice(0, 6)
   if (!zones.length) return <div className="admin-body refill"><p className="hint">No crowd estimate yet. This fills in as soon as the first forecast arrives.</p></div>
   return (
     <div className="admin-body refill">
-      <p className="risk-warn" role="note"><b>Estimate.</b>{synthetic && ' No forecasts from the AI service yet, so the crowd below is simulated.'} Crowd forecasts spread to the stalls around them. It shows where people are, not what is left on the shelf.</p>
+      <p className="risk-warn" role="note"><b>Estimate.</b>{synthetic && ' No forecasts from the AI service yet, so the crowd below is simulated from a typical festival-day pattern (stages fill at night, food at mealtimes, camping by day).'} Crowd forecasts spread to the stalls around them. It shows where people are, not what is left on the shelf.</p>
       <h3>Busiest areas</h3>
       <ul className="refill-zones">{zones.map(({ z, c }) => {
         const share = c!.estimated_count! / z.capacity
