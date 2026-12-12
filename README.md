@@ -1,6 +1,6 @@
 # SENTRA — Resilient Intelligence
 
-Offline-first emergency coordination for event staff. Repository inițializat pentru colaborare; aplicațiile, transportul BLE și serviciile nu sunt încă implementate.
+Offline-first emergency coordination for event staff. Telefoanele vorbesc cu hub-ul prin Bluetooth, printr-un Raspberry Pi, fără internet (vezi mai jos).
 
 ## Structură și responsabilități
 
@@ -14,6 +14,23 @@ Offline-first emergency coordination for event staff. Repository inițializat pe
 | `docs/` | Echipa | Specificație și taskuri originale | PR comun |
 
 Se clonează direct acest repository; nu este necesar un director suplimentar `SENTRA/`. Structura cerută are prioritate față de căile `mobile/` și `frontend/` din documentele sursă.
+
+## Telefon ↔ Raspberry Pi ↔ hub (Bluetooth, fără internet)
+
+```
+telefon (app) ──BLE──> Raspberry Pi (apps/gateway-pi) ──Wi-Fi/LAN──> hub (laptop :5080) ──> consolă web
+telefon (app) <──BLE── Raspberry Pi <── hub (long-poll /api/gateway/outbox) <── consolă / alte telefoane
+```
+
+- **Trimitere:** telefonul semnează mesajul (HMAC, cheia `pi1`) și îl dă Pi-ului prin BLE; Pi-ul îl duce la hub. Dacă hub-ul nu răspunde, Pi-ul îl păstrează și îl retrimite.
+- **Primire:** Pi-ul ia de la hub mesajele noi și le împinge pe loc telefoanelor conectate.
+- **O singură conexiune BLE**, ținută deschisă pentru ambele direcții, de un serviciu în prim-plan (notificarea „SENTRA activ”), ca să meargă și cu ecranul stins, fără cablu și cu Power saving.
+- **Măsurat pe un Galaxy S21+ și un Pi 3:** trimitere telefon → hub 0,3–1,6 s; primire hub → telefon 0,2–0,8 s.
+- **Fără criptare BLE / pairing:** autenticitatea vine din semnătura HMAC a fiecărui mesaj. Telefonul nu verifică încă semnătura hub-ului la primire.
+
+Pornire: hub-ul cu `bash backend/deploy/install.sh` (pe laptop), gateway-ul după [apps/gateway-pi/README.md](apps/gateway-pi/README.md) cu `--key`, aplicația după [apps/mobile/README.md](apps/mobile/README.md). Protocol: [shared/protocols/ble-gateway.md](shared/protocols/ble-gateway.md).
+
+Pe Pi 3 au fost necesare (în `/etc/bluetooth/main.conf` și pentru `bluetoothd`): `ControllerMode = le`, `DiscoverableTimeout = 0` și pornirea fără pluginurile `midi,a2dp,avrcp,sap,network,input,hog,battery,deviceinfo`; altfel Pi-ul închidea conexiunile. Dacă telefonul primește mereu eroarea 133 la conectare: pe Pi, `bluetoothctl remove` pentru toate dispozitivele, apoi restart la `bluetooth` și `sentra-gateway`.
 
 ## Pornirea colaborării
 
