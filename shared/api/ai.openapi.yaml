@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SENTRA AI API",
-    "version": "0.1.0",
-    "description": "Proposed integration surface; endpoints are not implemented. UUIDs, UTC timestamps, event-scoped authorization. JSON syntax is valid YAML."
+    "version": "0.2.0",
+    "description": "Advisory incident-triage service used by the SENTRA edge backend. It classifies a message (POST /analyze) and proposes a ranked list of responders (POST /dispatch). Every response is a suggestion: requires_human_review is always true and no endpoint changes incident, staff or message state.\n\nBoundary. The service is a loopback-only, same-host dependency of the edge backend. It is not a browser, mobile or gateway API and must not be exposed on a public or LAN interface. Callers are other SENTRA services, never end users.\n\nAuthentication. Every operation except GET /health requires 'Authorization: Bearer <token>'. The token is a service-to-service credential (SENTRA_AI_TOKEN on the AI service) and is unrelated to Supabase user tokens and to gateway credentials; never forward either of those to this service. No token value, event identifier or other deployment secret appears in this document.\n\nEvent allowlist. When SENTRA_AI_EVENT_IDS is configured (comma-separated UUIDs), a request whose event_id is not in the list is rejected with 403 forbidden_event after the body has been validated; when it is not configured, no event restriction applies. A strict pilot deployment must configure it.\n\nRequest pipeline and error precedence (first failing step wins): 401 bearer check; 503 no free concurrency slot; 400/413 Content-Length checks; 408 body reception deadline; 413 body byte limit; 400 body validation; 403 event allowlist; 413 responder limit (dispatch only); 500 unexpected failure. In particular a malformed body for a foreign event is 400, not 403, and an unauthenticated request is 401 before its body is read.\n\nError envelope. Errors produced by the application use {code, message}. Messages never echo submitted values. Errors produced below the application layer (for example a malformed Content-Length rejected by the HTTP server, or an aborted connection) may carry an empty body or no response at all, so callers must classify by HTTP status first and treat the envelope as optional. Unknown paths and unsupported methods return 404 not_found / 405 method_not_allowed to authenticated callers and 401 to unauthenticated callers.\n\nLimits. Request size, responder count, concurrency and body-reception time are deployment configuration (see x-sentra-deployment-limits) and are deliberately not encoded as schema constraints. The body-reception deadline bounds how long the service waits for the request body; it is not an inference or processing deadline, and the service makes no latency guarantee. A caller-side timeout abandons the response but the service does not guarantee that already admitted work is cancelled; its concurrency slot is released when that work finishes.\n\nCompatibility. This revision documents the implemented behaviour and does not change any request or response schema keyword. Consumers must tolerate nullable fields that the current engine never emits as null."
   },
   "servers": [
     {
-      "url": "http://localhost:8000",
-      "description": "Local development proposal"
+      "url": "http://127.0.0.1:8010",
+      "description": "Loopback-only same-host boundary for the SENTRA edge backend. Not a public browser or mobile API."
     }
   ],
   "security": [
@@ -17,69 +17,119 @@
     }
   ],
   "paths": {
-    "/analyze": {
-      "post": {
-        "operationId": "analyzeMessage",
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness and identity probe",
+        "security": [],
+        "description": "Unauthenticated, bypasses admission control, and does not exercise analysis or dispatch. A 200 means the process is serving; it does not prove that /analyze or /dispatch would succeed.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Service is up.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ai-analysis"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not authorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Version or idempotency conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/Health"
+                },
+                "examples": {
+                  "rules": {
+                    "value": {
+                      "status": "ok",
+                      "mode": "rules",
+                      "model_version": "rules-0.3"
+                    }
+                  }
                 }
               }
             }
           }
-        },
+        }
+      }
+    },
+    "/analyze": {
+      "post": {
+        "operationId": "analyzeMessage",
+        "summary": "Classify one message",
+        "description": "Current behaviour (rules-0.3, deterministic, no side effects, nothing stored): returns whether the text reports an active incident, an optional category, a priority suggestion, the reported location text, the responsible department, missing fields and a coded explanation.\n\nReporter priority 'critical' or 'urgent' always yields is_incident=true. An explicit or ambiguous 'sos' yields an incident; clearly culinary use of the word does not.\n\nLimits of the engine. rules-0.3 matches listed Romanian and English words and phrases and applies cues for cancellation, negation and drills. It is not a detector and offers no detection guarantee: it can miss incidents (unlisted words, indirect requests, slang), it can suppress a real incident reported in the same message as a cancellation or negation phrase, and it can flag an event that has already been resolved. Its behaviour on any wording not covered by the acceptance tests is unspecified.\n\nis_incident=false is a valid 200. It is never evidence that the situation is safe and must not discard, delay or down-rank the original message. The caller owns message delivery, persistence and the decision to create an incident; this operation never does either. Input must be Content-Type application/json.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AnalyzeRequest"
+              },
+              "examples": {
+                "synthetic": {
+                  "value": {
+                    "message": {
+                      "id": "00000000-0000-0000-0000-000000000005",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "sender_id": "00000000-0000-0000-0000-000000000003",
+                      "channel_id": "00000000-0000-0000-0000-000000000006",
+                      "recipient_id": null,
+                      "body": "SIMULARE: persoan\u0103 solicit\u0103 ajutor \u00een zona A.",
+                      "priority": "urgent",
+                      "created_at": "2026-12-09T12:00:00Z",
+                      "expires_at": "2026-12-09T12:15:00Z",
+                      "delivery_state": "queued"
+                    }
+                  }
+                }
               }
             }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai-analysis"
+                },
+                "examples": {
+                  "synthetic": {
+                    "value": {
+                      "id": "00000000-0000-0000-0000-000000000007",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "source_message_id": "00000000-0000-0000-0000-000000000005",
+                      "is_incident": true,
+                      "category": "medical",
+                      "priority_suggestion": "urgent",
+                      "reported_location": "zona A",
+                      "recommended_department": "medical",
+                      "missing_fields": [],
+                      "explanation": "Exemplu sintetic de propunere; nu este rezultatul unui model executat.",
+                      "confidence": null,
+                      "requires_human_review": true,
+                      "model_version": "fixture-only",
+                      "created_at": "2026-12-09T12:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         }
       }
@@ -87,66 +137,118 @@
     "/dispatch": {
       "post": {
         "operationId": "suggestDispatch",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Dispatch"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not authorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Version or idempotency conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
+        "summary": "Rank eligible responders for one incident",
+        "description": "Policy status: the eligibility policy shipped with the service is PROVISIONAL. Only the category 'medical' has requirements (a staff role of medical_responder AND the qualification first_aid). For every other category the service returns 200 with an empty candidates list and a POLICY_UNDEFINED exclusion for every submitted staff member. That is a valid answer, not a transport failure: callers must not retry it, and must not substitute a more permissive ranking for it. Differences between this provisional policy and the approved integrated policy are listed in docs/contracts/ai-integration.md and are not changed by this document.\n\nEligibility requires: incident not resolved or cancelled, staff in the same event as the incident, status 'available', and the required role and qualification. The service does not check status freshness; the caller submits only current availability. Location never makes a person eligible or ineligible; it only orders eligible candidates. Availability-status freshness and location freshness are distinct: the caller owns status freshness and active-assignment checks and submits only people who are currently eligible; the service judges only the age and quality of positions, and only for ordering.\n\nThe response cannot describe staff the caller excluded before submitting; the caller keeps its own exclusion record. Nothing is assigned or stored by this operation.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DispatchRequest"
+              },
+              "examples": {
+                "synthetic": {
+                  "value": {
+                    "incident": {
+                      "id": "00000000-0000-0000-0000-000000000004",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "category": "medical",
+                      "priority": "urgent",
+                      "description": "SIMULARE: persoan\u0103 solicit\u0103 ajutor \u00een zona A.",
+                      "location": {
+                        "zone_id": "00000000-0000-0000-0000-000000000002",
+                        "coordinates": null,
+                        "observed_at": "2026-12-09T12:00:00Z",
+                        "accuracy_m": null,
+                        "source": "manual"
+                      },
+                      "status": "reported",
+                      "reporter_id": "00000000-0000-0000-0000-000000000003",
+                      "assignee_id": null,
+                      "source_message_id": "00000000-0000-0000-0000-000000000005",
+                      "created_at": "2026-12-09T12:00:00Z",
+                      "updated_at": "2026-12-09T12:00:00Z",
+                      "version": 1
+                    },
+                    "staff": [
+                      {
+                        "id": "00000000-0000-0000-0000-000000000003",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "display_name": "Demo responder (synthetic)",
+                        "roles": [
+                          "medical_responder"
+                        ],
+                        "qualifications": [
+                          "first_aid"
+                        ],
+                        "status": "available",
+                        "location": {
+                          "zone_id": "00000000-0000-0000-0000-000000000002",
+                          "coordinates": null,
+                          "observed_at": "2026-12-09T12:00:00Z",
+                          "accuracy_m": null,
+                          "source": "manual"
+                        },
+                        "version": 1
+                      }
+                    ]
+                  }
+                }
               }
             }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory ranking. An empty candidates list is valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispatch"
+                },
+                "examples": {
+                  "synthetic": {
+                    "value": {
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "incident_id": "00000000-0000-0000-0000-000000000004",
+                      "candidates": [
+                        {
+                          "staff_id": "00000000-0000-0000-0000-000000000003",
+                          "rank": 1,
+                          "reasons": [
+                            "Synthetic example: available and first_aid qualified."
+                          ]
+                        }
+                      ],
+                      "excluded": [],
+                      "requires_human_review": true,
+                      "generated_at": "2026-12-09T12:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/DispatchPayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         }
       }
@@ -156,7 +258,8 @@
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "Static service-to-service bearer token configured on the AI service (SENTRA_AI_TOKEN). The scheme name is case-insensitive; the token is compared in constant time. Separate from Supabase user credentials and from gateway credentials. Required on every operation except GET /health."
       }
     },
     "schemas": {
@@ -524,7 +627,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Deterministic for identical (event, message, model version, priority, body); created_at is the service clock and differs between calls."
           },
           "event_id": {
             "type": "string",
@@ -535,7 +639,8 @@
             "format": "uuid"
           },
           "is_incident": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False means only that this engine found no active incident wording. It is not evidence that the situation is safe, and the engine can miss real incidents. It must never suppress delivery of the original message or human attention to it."
           },
           "category": {
             "anyOf": [
@@ -553,7 +658,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null when no category matched, when several categories matched, or when the text does not state the kind of incident. A category is never guessed."
           },
           "priority_suggestion": {
             "anyOf": [
@@ -568,7 +674,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The schema permits null. The current engine (rules-0.3) always returns a value; consumers must still accept null. A suggestion only: it never overrides reporter priority downwards."
           },
           "reported_location": {
             "type": [
@@ -580,18 +687,21 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Null when category is null."
           },
           "missing_fields": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "May contain 'category' and 'location'; populated only when is_incident is true."
           },
           "explanation": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Space-separated coded notes (for example RULE_MATCH, NO_RULE_MATCH, CONTEXT, REPORTER_PRIORITY, PRIORITY_RAISED, CATEGORY_UNDETERMINED, CATEGORY_CONFLICT, RULES_ONLY). Free text after the code is for people; consumers must not parse it for decisions."
           },
           "confidence": {
             "type": [
@@ -599,7 +709,8 @@
               "null"
             ],
             "minimum": 0,
-            "maximum": 1
+            "maximum": 1,
+            "description": "The schema permits a number. The current engine (rules-0.3) always returns null; it does not produce probabilities."
           },
           "requires_human_review": {
             "const": true
@@ -747,7 +858,8 @@
                   "items": {
                     "type": "string",
                     "minLength": 1
-                  }
+                  },
+                  "description": "Human-readable reasons, each starting with a stable code: ELIGIBLE, GEOMETRIC_DISTANCE_ORDER, UNSCORED_ORDER, PROVISIONAL_POLICY."
                 }
               },
               "required": [
@@ -755,7 +867,8 @@
                 "rank",
                 "reasons"
               ]
-            }
+            },
+            "description": "Eligible staff, ranked 1..n without gaps. Empty is a valid result (no eligible staff, empty staff list, closed incident, or a category without an approved policy) and is not an error."
           },
           "excluded": {
             "type": "array",
@@ -772,14 +885,16 @@
                   "items": {
                     "type": "string",
                     "minLength": 1
-                  }
+                  },
+                  "description": "Human-readable reasons, each starting with a stable code: INCIDENT_CLOSED, EVENT_MISMATCH, NOT_AVAILABLE, POLICY_UNDEFINED, ROLE_MISSING, QUALIFICATION_MISSING."
                 }
               },
               "required": [
                 "staff_id",
                 "reasons"
               ]
-            }
+            },
+            "description": "One entry per submitted staff member that is not a candidate. Staff the caller did not submit, or removed before submitting, are not represented."
           },
           "requires_human_review": {
             "const": true
@@ -797,7 +912,8 @@
           "excluded",
           "requires_human_review",
           "generated_at"
-        ]
+        ],
+        "description": "Advisory ranking. generated_at has one-second resolution. Eligibility is decided from role, qualification, availability status, event and incident state; location only orders eligible candidates: when the incident position or any eligible candidate's position is unusable (missing coordinates, unknown source, future timestamp, older than 300 s for staff or 900 s for the incident, missing accuracy, accuracy above 50 m), every eligible candidate is returned in identifier order with an UNSCORED_ORDER reason instead of a distance rank. An unusable or unknown position never produces a numeric distance; a distance appears only in a GEOMETRIC_DISTANCE_ORDER reason."
       },
       "Error": {
         "type": "object",
@@ -815,7 +931,8 @@
         "required": [
           "code",
           "message"
-        ]
+        ],
+        "description": "Application error envelope. 'code' is a stable machine-readable string; 'message' is human-readable, English, and never contains submitted values. Codes emitted by the service: invalid_request, unauthorized, forbidden_event, body_timeout, body_too_large, too_many_responders, service_busy, internal_error, not_found, method_not_allowed, http_error. Clients must tolerate unknown codes and classify by HTTP status first. 409 is not used by this service."
       },
       "IncidentCreate": {
         "type": "object",
@@ -1203,7 +1320,8 @@
               "created_at",
               "updated_at",
               "version"
-            ]
+            ],
+            "description": "Only the incident's event_id is checked against the event allowlist; staff entries from another event are returned as EVENT_MISMATCH exclusions."
           },
           "staff": {
             "type": "array",
@@ -1278,14 +1396,232 @@
                 "location",
                 "version"
               ]
-            }
+            },
+            "description": "Candidate responders supplied by the caller; the service never reads staff from any other source. Identifiers must be unique (compared case-insensitively), which JSON Schema uniqueItems cannot express; a duplicate is a 400 invalid_request. The maximum count is a deployment limit (default 128), not a schema constraint; exceeding it is 413 too_many_responders. The caller is authoritative for availability: it submits only people whose current availability, assignments and exclusions it has already verified. The service does not check how old a status is and has no field for staff the caller excluded before submission."
           }
         },
         "required": [
           "incident",
           "staff"
         ]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Liveness and identity probe. 'mode' is 'rules' unless a trained classifier was explicitly activated, which the approved configuration does not do.",
+        "properties": {
+          "status": {
+            "const": "ok"
+          },
+          "mode": {
+            "enum": [
+              "rules",
+              "ml"
+            ]
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "model_version"
+        ]
       }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid request. Covers malformed JSON, a missing or non-JSON Content-Type, unknown or missing fields, values outside the schema, duplicate staff identifiers, and an invalid, repeated or mismatching Content-Length. The message lists at most five problems as field paths without submitted values. A body that is invalid takes precedence over the event allowlist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "validation": {
+                "value": {
+                  "code": "invalid_request",
+                  "message": "body: Field required"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, malformed or wrong bearer token. Returned before the body is read and also when all concurrency slots are busy.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "unauthorized",
+                  "message": "A valid bearer token is required."
+                }
+              }
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Always 'Bearer'.",
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "ForbiddenEvent": {
+        "description": "The event is not in the configured event allowlist. Evaluated after body validation. Not returned when no allowlist is configured.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "forbidden_event",
+                  "message": "This service is not configured for the event."
+                }
+              }
+            }
+          }
+        }
+      },
+      "BodyTimeout": {
+        "description": "The whole request body was not received before the body-reception deadline (default 5 s). This is a transport-level condition on the request body; it is not an inference or processing timeout.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "body_timeout",
+                  "message": "The request body reception deadline expired."
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The declared or received body exceeds the configured byte limit (default 131072).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "body_too_large",
+                  "message": "The request body byte limit was exceeded."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DispatchPayloadTooLarge": {
+        "description": "Either the body exceeds the configured byte limit (body_too_large) or staff has more entries than the configured responder limit (too_many_responders, default 128, evaluated after the event allowlist).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "body_too_large": {
+                "value": {
+                  "code": "body_too_large",
+                  "message": "The request body byte limit was exceeded."
+                }
+              },
+              "too_many_responders": {
+                "value": {
+                  "code": "too_many_responders",
+                  "message": "The dispatch responder limit was exceeded."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServiceBusy": {
+        "description": "All concurrency slots are occupied (default 4). The request was rejected immediately and nothing was queued or processed; it is safe to retry later. Not a validation error and not a failed analysis.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "service_busy",
+                  "message": "The AI request capacity is occupied."
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected failure inside admitted work. The caller must use its manual workflow for this request. Only returned when no response had started.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "internal_error",
+                  "message": "Unexpected error; use the manual workflow."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-sentra-deployment-limits": {
+    "note": "Configurable deployment limits, enforced by the service; not JSON Schema constraints. Values outside the range make the service refuse to start.",
+    "max_body_bytes": {
+      "env": "SENTRA_AI_MAX_BODY_BYTES",
+      "default": 131072,
+      "minimum": 1024,
+      "maximum": 1048576,
+      "effect": "413 body_too_large for a declared or received body above the limit"
+    },
+    "max_responders": {
+      "env": "SENTRA_AI_MAX_RESPONDERS",
+      "default": 128,
+      "minimum": 1,
+      "maximum": 512,
+      "effect": "413 too_many_responders when /dispatch staff has more entries than the limit"
+    },
+    "max_in_flight": {
+      "env": "SENTRA_AI_MAX_IN_FLIGHT",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 16,
+      "effect": "POST requests admitted at once; further requests get an immediate 503 service_busy, there is no queue"
+    },
+    "body_timeout_seconds": {
+      "env": "SENTRA_AI_BODY_TIMEOUT_S",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 30,
+      "effect": "408 body_timeout when the whole request body has not been received in time; not an inference deadline"
     }
   }
 }
