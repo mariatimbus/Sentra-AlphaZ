@@ -6,7 +6,7 @@ import { nfcSupported, parseWristband, readTag } from './wristband'
 import { Wristbands } from '../ui/Wristbands'
 
 interface Auth { profile: Profile; signOut: () => Promise<void>; guest?: boolean }
-const AuthCtx = createContext<Auth | null>(null)
+export const AuthCtx = createContext<Auth | null>(null) // exported for the phone shell (apps/mobile/webui)
 const DEV_PROFILE: Profile = { id: 'sim-admin', email: 'sim-admin@sentra.local', display_name: 'Local preview admin', role: 'admin' }
 // Guest: looks around the simulation without an account. Read-only (see guestMay), no hub and no Supabase data.
 const GUEST_PROFILE: Profile = { id: 'guest', email: '', display_name: 'Guest', role: 'volunteer' }

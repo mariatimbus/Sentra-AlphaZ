@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import app.sentra.mobile.BuildConfig
 import app.sentra.mobile.SentraApp
 import app.sentra.mobile.data.gateway.BleGatewayTransport
 
@@ -39,13 +40,22 @@ fun WebScreen(app: SentraApp, state: WebUiState, onSettings: () -> Unit) {
     }
 
     val webView = remember {
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         WebView(context).apply {
+            // Fără MATCH_PARENT, WebView-ul e „wrap content”: viewport-ul CSS ia înălțimea conținutului (0) și pagina nu se vede.
+            layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.parseColor("#050505"))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             webViewClient = AssetClient(context)
+            webChromeClient = object : android.webkit.WebChromeClient() {
+                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                    android.util.Log.i("SentraWeb", "${m.messageLevel()} ${m.message()} @${m.sourceId()}:${m.lineNumber()}")
+                    return true
+                }
+            }
             addJavascriptInterface(
                 WebBridge(state, app.appScope, app.chatRepository, app.incidentRepository, app.reportRepository, onSettings),
                 "SentraNative",
