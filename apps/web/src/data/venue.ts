@@ -50,6 +50,12 @@ function zone(n: number, name: string, short: string, kind: ZoneKind, pts: P[], 
   return { id: zid(n), name, short, kind, poly: p, x, z, r, capacity }
 }
 
+/** The zone containing ground point (x, z), else the one whose centre is nearest. */
+export function zoneAt(x: number, z: number): Zone {
+  const inside = (p: P[]) => p.reduce((c, a, i) => { const b = p[(i + 1) % p.length]; return (a[1] > z) !== (b[1] > z) && x < a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0]) ? !c : c }, false)
+  return ZONES.find((zn) => inside(zn.poly)) ?? ZONES.reduce((best, zn) => (Math.hypot(zn.x - x, zn.z - z) < Math.hypot(best.x - x, best.z - z) ? zn : best))
+}
+
 export const ZONES: Zone[] = [
   zone(1, 'Main Stage', 'MAIN', 'stage', [[930, 690], [1125, 575], [1340, 700], [1150, 830]], 25000),
   zone(2, 'Essence Stage', 'ESSENCE', 'stage', [[610, 560], [745, 480], [860, 560], [720, 640]], 8000),
@@ -58,7 +64,7 @@ export const ZONES: Zone[] = [
   zone(5, 'VIP platform', 'VIP', 'hospitality', [[1180, 845], [1345, 752], [1410, 790], [1238, 883]], 1200),
   zone(6, 'Hospital', 'MED', 'service', [[1100, 925], [1150, 895], [1200, 945], [1150, 975]], 80),
   zone(7, 'Staff HQ (assumed)', 'HQ', 'service', [[1150, 480], [1215, 445], [1265, 500], [1200, 535]], 60),
-  zone(8, 'Camping', 'CAMP', 'camp', [[20, 680], [130, 615], [870, 1060], [760, 1120]], 12000),
+  zone(8, 'Camping', 'CAMP', 'camp', [[-55, 697], [137, 607], [200, 690], [895, 1128], [802, 1175]], 12000),
   zone(9, 'Camping check-in', 'CAMP IN', 'gate', [[0, 570], [55, 545], [95, 620], [30, 650]], 800),
   zone(10, 'Ferris wheel', 'FUN', 'hospitality', [[720, 930], [790, 885], [865, 945], [795, 990]], 1500),
   zone(11, 'Tram Stage', 'TRAM', 'stage', [[295, 560], [370, 515], [445, 580], [365, 630]], 3000),

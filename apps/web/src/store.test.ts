@@ -76,3 +76,20 @@ describe('chat delivery', () => {
     expect(s.messages.at(-1)!.delivery_state).toBe('expired')
   })
 })
+
+describe('report location', () => {
+  it('a pinned or GPS report keeps its point and lands in the zone around it', async () => {
+    const { ZONES, zoneAt, toXZ } = await import('./data/venue')
+    const main = ZONES.find((z) => z.short === 'MAIN')!
+    expect(zoneAt(main.x, main.z).id).toBe(main.id)
+    let s = initialState(NOW)
+    s = reducer(s, { type: 'pin', active: true })
+    s = reducer(s, { type: 'pin', active: false, at: [main.x, main.z] })
+    expect(s.pinning).toBe(false)
+    s = reducer(s, { type: 'create_incident', category: 'medical', priority: 'urgent', zoneId: main.id, description: 'Person down', at: { x: main.x, z: main.z, accuracy: 8, source: 'gps' } })
+    const loc = s.incidents[0].location
+    expect(loc).toMatchObject({ zone_id: main.id, accuracy_m: 8, source: 'gps' })
+    const [x, z] = toXZ(loc.coordinates!)
+    expect(Math.hypot(x - main.x, z - main.z)).toBeLessThan(0.5)
+  })
+})
