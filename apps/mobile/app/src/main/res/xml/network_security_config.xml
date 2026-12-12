@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hub-ul local rulează pe HTTP în rețeaua evenimentului (fără internet, fără certificat).
+     Prototip: trafic necriptat permis; autenticitatea mesajelor vine din HMAC-ul fiecărui envelope. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

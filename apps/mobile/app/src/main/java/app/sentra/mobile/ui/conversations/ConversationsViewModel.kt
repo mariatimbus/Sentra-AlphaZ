@@ -34,7 +34,7 @@ class ConversationsViewModel(repository: ChatRepository) : ViewModel() {
                     lastMessage = messages.lastOrNull { it.channelId == channel.id },
                 )
             }
-            val directs = DemoData.contacts.map { peer ->
+            val directs = DemoData.contactsFor(me).map { peer ->
                 ConversationRow(
                     ref = ConversationRef.Direct(peer.id),
                     title = peer.displayName,

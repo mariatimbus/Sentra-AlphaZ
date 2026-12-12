@@ -3,64 +3,49 @@ package app.sentra.mobile.data.model
 import java.time.Instant
 
 /**
- * Date exclusiv sintetice pentru demo. ID-urile 0001, 0003, 0006 vin din shared/mocks/;
- * restul sunt locale aplicației mobile.
+ * Date exclusiv sintetice, aliniate cu DemoSeed din backend (Sentra.Api/Services/Setup.cs):
+ * același eveniment, aceleași ID-uri de staff (…0301–…0316) și de canale (…0401–…0408).
+ * Altfel hub-ul respinge mesajele cu unknown_sender / unknown_channel.
  */
 object DemoData {
     const val EVENT_ID = "00000000-0000-0000-0000-000000000001"
 
-    val me = StaffMember(
-        id = "00000000-0000-0000-0000-000000000003",
-        displayName = "Demo responder (synthetic)",
-        roles = setOf(StaffRole.MEDICAL_RESPONDER),
+    /** Identitățile care pot fi alese pe telefon (Setări). Primul este implicit. */
+    val identities = listOf(
+        StaffMember("00000000-0000-0000-0000-000000000301", "Ioana P. · M1", setOf(StaffRole.MEDICAL_RESPONDER)),
+        StaffMember("00000000-0000-0000-0000-000000000302", "Radu C. · M2", setOf(StaffRole.MEDICAL_RESPONDER)),
+        StaffMember("00000000-0000-0000-0000-000000000305", "Andrei S. · S1", setOf(StaffRole.SECURITY_RESPONDER)),
+        StaffMember("00000000-0000-0000-0000-000000000306", "Vlad T. · S2", setOf(StaffRole.SECURITY_RESPONDER)),
+        StaffMember("00000000-0000-0000-0000-000000000315", "Ana Z. · Sup", setOf(StaffRole.SUPERVISOR)),
     )
 
-    val contacts = listOf(
-        StaffMember(
-            id = "00000000-0000-0000-0000-000000000201",
-            displayName = "Demo security (synthetic)",
-            roles = setOf(StaffRole.SECURITY_RESPONDER),
-        ),
-        StaffMember(
-            id = "00000000-0000-0000-0000-000000000202",
-            displayName = "Demo supervisor (synthetic)",
-            roles = setOf(StaffRole.SUPERVISOR),
-        ),
-    )
+    val staffById: Map<String, StaffMember> = identities.associateBy { it.id }
 
-    val staffById: Map<String, StaffMember> = (contacts + me).associateBy { it.id }
+    fun identity(id: String?): StaffMember = staffById[id] ?: identities.first()
+
+    /** Celelalte identități demo, ca destinatari pentru mesaje directe. */
+    fun contactsFor(me: StaffMember): List<StaffMember> = identities.filter { it.id != me.id }
 
     val channels = listOf(
-        Channel("00000000-0000-0000-0000-000000000101", "General", emptySet()),
-        Channel("00000000-0000-0000-0000-000000000006", "Medical", setOf(StaffRole.MEDICAL_RESPONDER)),
-        Channel("00000000-0000-0000-0000-000000000103", "Security", setOf(StaffRole.SECURITY_RESPONDER)),
-        Channel("00000000-0000-0000-0000-000000000104", "Fire/Safety", setOf(StaffRole.FIRE_SAFETY)),
-        Channel("00000000-0000-0000-0000-000000000105", "Logistics", setOf(StaffRole.LOGISTICS)),
-        Channel("00000000-0000-0000-0000-000000000106", "Technical", setOf(StaffRole.STAFF, StaffRole.LOGISTICS)),
-        Channel("00000000-0000-0000-0000-000000000107", "Supervisors", setOf(StaffRole.SUPERVISOR)),
+        Channel("00000000-0000-0000-0000-000000000401", "General", emptySet()),
+        Channel("00000000-0000-0000-0000-000000000402", "Announcements", emptySet()),
+        Channel("00000000-0000-0000-0000-000000000403", "Medical", setOf(StaffRole.MEDICAL_RESPONDER)),
+        Channel("00000000-0000-0000-0000-000000000404", "Security", setOf(StaffRole.SECURITY_RESPONDER)),
+        Channel("00000000-0000-0000-0000-000000000405", "Fire/Safety", setOf(StaffRole.FIRE_SAFETY)),
+        Channel("00000000-0000-0000-0000-000000000406", "Logistics", setOf(StaffRole.LOGISTICS)),
+        Channel("00000000-0000-0000-0000-000000000407", "Technical", setOf(StaffRole.STAFF, StaffRole.LOGISTICS)),
+        Channel("00000000-0000-0000-0000-000000000408", "Supervisors", setOf(StaffRole.SUPERVISOR)),
     )
 
     val channelById: Map<String, Channel> = channels.associateBy { it.id }
 
-    /** Mesajul din shared/mocks/messages.json plus un mesaj primit, ambele marcate SIMULARE. */
+    /** Un mesaj primit în General, marcat SIMULARE, ca lista să nu fie goală la prima pornire. */
     fun seedMessages(now: Instant): List<ChatMessage> = listOf(
         ChatMessage(
-            id = "00000000-0000-0000-0000-000000000005",
+            id = "00000000-0000-0000-0000-000000000501",
             eventId = EVENT_ID,
-            senderId = me.id,
-            channelId = "00000000-0000-0000-0000-000000000006",
-            recipientId = null,
-            body = "SIMULARE: persoană solicită ajutor în zona A.",
-            priority = Priority.URGENT,
-            createdAt = Instant.parse("2026-12-09T12:00:00Z"),
-            expiresAt = Instant.parse("2026-12-09T12:15:00Z"),
-            deliveryState = DeliveryState.QUEUED,
-        ),
-        ChatMessage(
-            id = "00000000-0000-0000-0000-000000000301",
-            eventId = EVENT_ID,
-            senderId = contacts[1].id,
-            channelId = "00000000-0000-0000-0000-000000000101",
+            senderId = "00000000-0000-0000-0000-000000000315",
+            channelId = "00000000-0000-0000-0000-000000000401",
             recipientId = null,
             body = "SIMULARE: briefing la poarta principală în 10 minute.",
             priority = Priority.NORMAL,

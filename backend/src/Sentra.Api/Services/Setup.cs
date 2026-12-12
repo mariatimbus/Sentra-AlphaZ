@@ -17,14 +17,18 @@ public static class Events
     ];
     public static readonly string[] Departments = ["medical", "security", "fire_safety", "logistics", "technical"];
 
-    public static Event Create(SentraDb db, EventCreate r, DateTime now)
+    /// channelId: the demo seed passes fixed ids so offline phones know the channels without calling the API.
+    public static Event Create(SentraDb db, EventCreate r, DateTime now, Func<int, Guid>? channelId = null)
     {
         var ev = new Event { Id = r.Id ?? Guid.NewGuid(), Name = r.Name.Trim(), Venue = r.Venue, CreatedAt = now };
         db.Events.Add(ev);
         foreach (var z in r.Zones)
             db.Zones.Add(new Zone { Id = z.Id == Guid.Empty ? Guid.NewGuid() : z.Id, EventId = ev.Id, Name = z.Name, Short = z.Short, Kind = z.Kind, Capacity = z.Capacity, Latitude = z.Latitude, Longitude = z.Longitude, RadiusM = z.RadiusM });
-        foreach (var (name, dept, admin) in DefaultChannels)
-            db.Channels.Add(new Channel { Id = Guid.NewGuid(), EventId = ev.Id, Name = name, Department = dept, AdminOnly = admin });
+        for (var i = 0; i < DefaultChannels.Length; i++)
+        {
+            var (name, dept, admin) = DefaultChannels[i];
+            db.Channels.Add(new Channel { Id = channelId?.Invoke(i) ?? Guid.NewGuid(), EventId = ev.Id, Name = name, Department = dept, AdminOnly = admin });
+        }
         return ev;
     }
 }
@@ -34,6 +38,10 @@ public static class DemoSeed
 {
     public static readonly Guid EventId = Guid.Parse("00000000-0000-0000-0000-000000000001");
 
+    /// Demo channels in DefaultChannels order: general = ...0401, announcements = ...0402, ... supervisors = ...0408.
+    /// The mobile app (apps/mobile DemoData) uses the same ids.
+    public static Guid DemoChannelId(int index) => Guid.Parse($"00000000-0000-0000-0000-0000000004{index + 1:00}");
+
     public static async Task Run(SentraDb db, DateTime now)
     {
         if (await db.Events.AnyAsync(e => e.Id == EventId)) return;
@@ -42,7 +50,7 @@ public static class DemoSeed
         {
             Id = EventId, Name = "Beach, Please! (SIMULATION)", Venue = "Nibiru, Costinești",
             Zones = zones.Select(z => new ZoneDto(z.Id, z.Name, z.Short, z.Kind, z.Capacity, z.Latitude, z.Longitude, z.RadiusM)).ToList(),
-        }, now);
+        }, now, i => DemoChannelId(i));
         Guid Zone(string s) => zones.First(z => z.Short == s).Id;
         (string Name, string Role, string[] Quals, StaffStatus Status, string Zone, string Dept)[] staff =
         [
