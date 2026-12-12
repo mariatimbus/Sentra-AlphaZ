@@ -8,10 +8,12 @@ public enum StaffStatus { Available, Busy, OfflineUnknown, OffDuty }
 public enum DeliveryState { Queued, Relayed, Delivered, Read, Expired, Failed }
 public enum LocationSource { Gps, Manual, Unknown, Qr }
 public enum AppRole { Volunteer, Admin }
+public enum RedCardStatus { Raised, Stopped, StoodDown }
 
 public static class Roles
 {
-    public static readonly string[] All = ["staff", "medical_responder", "security_responder", "fire_safety", "logistics", "supervisor", "commander", "administrator"];
+    public static readonly string[] All = ["staff", "medical_responder", "security_responder", "fire_safety", "logistics", "supervisor", "commander", "administrator",
+        "stage_manager", "sound_engineer", "lighting_operator", "screen_operator", "safety_officer", "security_chief"];
 
     /// Who may respond to which category (same table as the web console).
     public static readonly Dictionary<Category, string[]> For = new()
@@ -189,4 +191,31 @@ public class CrowdForecastRecord
     public Guid ZoneId { get; set; }
     public required string Json { get; set; }
     public DateTime TargetAt { get; set; }
+}
+
+/// A digital red card for one stage: who was alerted, and (in RedCardAction) who received it and who voted to stop.
+public class RedCard
+{
+    public Guid Id { get; set; }
+    public Guid EventId { get; set; }
+    public Guid ZoneId { get; set; }
+    public string? Reason { get; set; }
+    public Guid RaisedBy { get; set; }
+    public DateTime RaisedAt { get; set; }
+    public RedCardStatus Status { get; set; }
+    public DateTime? DecidedAt { get; set; }
+    public string? StandDownReason { get; set; }
+    /// staff alerted when the card was raised
+    public List<string> RecipientIds { get; set; } = [];
+    public int Version { get; set; } = 1;
+}
+
+public class RedCardAction
+{
+    public long Id { get; set; }
+    public Guid CardId { get; set; }
+    public Guid StaffId { get; set; }
+    public required string Kind { get; set; } // receipt | vote
+    public string? Role { get; set; }         // the role a vote counts for
+    public DateTime At { get; set; }
 }
