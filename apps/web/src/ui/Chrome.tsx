@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { LayoutList, LogOut, Map as MapIcon, MessageCircle, Nfc, Pause, Play, Plus, Wifi, WifiOff, X } from 'lucide-react'
-import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState } from '../store'
+import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState, type ReportAt } from '../store'
 import { keyOf } from '../data/chat'
 import type { View } from '../App'
 import { useAuth } from '../auth/AuthGate'
-import { ZONES } from '../data/venue'
+import { toXZ, zoneAt, ZONES } from '../data/venue'
 import { CATEGORY_LABEL, PRIORITY_COLOR } from '../theme'
 import type { Category, Priority } from '../types'
 
@@ -66,18 +66,46 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
 }
 
 function ReportForm({ onDone }: { onDone: () => void }) {
-  const { d } = useStore()
+  const { s, d } = useStore()
+  const [where, setWhere] = useState<'gps' | 'pin' | 'zone'>('zone')
+  const [gps, setGps] = useState<ReportAt | null>(null)
+  const [locating, setLocating] = useState(false)
   const [category, setCategory] = useState<Category | ''>('')
   const [priority, setPriority] = useState<Priority | ''>('')
   const [zoneId, setZone] = useState(ZONES[0].id)
   const [description, setDesc] = useState('')
   const [err, setErr] = useState('')
+  useEffect(() => () => d({ type: 'pin', active: false, at: null }), [d]) // drop the pin when the form closes
+  const pin: ReportAt | null = s.pin ? { x: s.pin[0], z: s.pin[1], accuracy: null, source: 'manual' } : null
+  const at = where === 'gps' ? gps : where === 'pin' ? pin : null
+  const locate = () => {
+    setWhere('gps'); setErr('')
+    if (!navigator.geolocation) return setErr('This browser cannot share its location (it needs HTTPS). Pin the spot on the map instead.')
+    setLocating(true)
+    navigator.geolocation.getCurrentPosition((p) => {
+      setLocating(false)
+      const [x, z] = toXZ(p.coords)
+      // shortcut: "on site" is a 1.5 km radius around the venue centre, not the fenced grounds
+      if (Math.hypot(x, z) > 1500) return setErr(`Your location is ${(Math.hypot(x, z) / 1000).toFixed(1)} km from the venue. Pin the spot on the map instead.`)
+      setGps({ x, z, accuracy: Math.round(p.coords.accuracy), source: 'gps' })
+    }, (e) => { setLocating(false); setErr(e.code === e.PERMISSION_DENIED ? 'Location permission was denied. Pin the spot on the map instead.' : 'Could not get your location. Try again or pin the spot on the map.') },
+    { enableHighAccuracy: true, timeout: 15_000, maximumAge: 30_000 })
+  }
+  const pick = () => { setWhere('pin'); setErr(''); d({ type: 'pin', active: true }) }
+  if (s.pinning) return (
+    <div className="report-form is-pinning" role="status">
+      <p><b>Tap the map</b> where it happened.</p>
+      <button type="button" className="btn btn--sm" onClick={() => d({ type: 'pin', active: false })}>Back to form</button>
+    </div>
+  )
   return (
     <form className="report-form" noValidate onSubmit={(e) => {
       e.preventDefault()
       if (!category || !priority) return setErr('Choose a category and a priority; the supervisor decides these, not the form.')
+      if (where === 'gps' && !gps) return setErr(locating ? 'Still finding your location…' : 'No location yet. Try again or pin the spot on the map.')
+      if (where === 'pin' && !pin) return setErr('Pin the spot on the map first.')
       if (description.trim().length < 5) return setErr('Describe what happened (at least 5 characters).')
-      d({ type: 'create_incident', category, priority, zoneId, description: description.trim() })
+      d({ type: 'create_incident', category, priority, zoneId: at ? zoneAt(at.x, at.z).id : zoneId, description: description.trim(), at: at ?? undefined })
       onDone()
     }}>
       <h3>New incident</h3>
@@ -89,9 +117,21 @@ function ReportForm({ onDone }: { onDone: () => void }) {
         <option value="" disabled>Choose…</option>
         {(['critical', 'urgent', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
       </select></label>
-      <label>Zone<select value={zoneId} onChange={(e) => setZone(e.target.value)}>
-        {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-      </select></label>
+      <fieldset className="where">
+        <legend>Location</legend>
+        <div className="chips" role="radiogroup" aria-label="Location">
+          <button type="button" role="radio" aria-checked={where === 'gps'} className={`chip${where === 'gps' ? ' is-on' : ''}`} onClick={locate}>My location</button>
+          <button type="button" role="radio" aria-checked={where === 'pin'} className={`chip${where === 'pin' ? ' is-on' : ''}`} onClick={pick}>{pin ? 'Move pin' : 'Pin on map'}</button>
+          <button type="button" role="radio" aria-checked={where === 'zone'} className={`chip${where === 'zone' ? ' is-on' : ''}`} onClick={() => { setWhere('zone'); setErr('') }}>Zone only</button>
+        </div>
+        {where === 'zone' ? (
+          <select aria-label="Zone" value={zoneId} onChange={(e) => setZone(e.target.value)}>
+            {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
+          </select>
+        ) : (
+          <p className="hint" aria-live="polite">{at ? `${zoneAt(at.x, at.z).name} · ${at.source === 'gps' ? `GPS ±${at.accuracy} m` : 'pinned on the map'}` : where === 'gps' ? (locating ? 'Finding your location…' : 'No location yet.') : 'No pin yet.'}</p>
+        )}
+      </fieldset>
       <label>What happened<textarea rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
       {err && <p className="form-err" role="alert">{err}</p>}
       <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary">Create</button></div>

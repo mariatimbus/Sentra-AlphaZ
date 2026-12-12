@@ -8,7 +8,7 @@ import { FOV, flyTo, home } from './camera'
 import { CamProbe, ExplorePanel, Minimap, PoiPins, RouteLine, Tour, Walker, type CamMode } from './Explore'
 import { POIS, poiById, searchPois, type Poi, type PoiCategory } from '../data/pois'
 import { route } from '../data/nav'
-import { CrowdZones, DispatchArc, Incidents, Mesh, StaffMarkers } from './Layers'
+import { CrowdZones, DispatchArc, Incidents, Mesh, ReportPin, StaffMarkers } from './Layers'
 import { posOf, useStore } from '../store'
 import { zoneById } from '../data/venue'
 import { C } from '../theme'
@@ -84,6 +84,7 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
         {mode !== 'walk' && <PoiPins pois={results} marked={explore && (cats.size > 0 || !!query)} selected={poi} onSelect={(id) => { setExplore(true); pick(id) }} />}
         {r && <RouteLine r={r} />}
         <CrowdZones />
+        <ReportPin />
         <Incidents />
         <StaffMarkers />
         <Mesh />
