@@ -1,0 +1,15 @@
+models/
+/data/
+/config/ml_activation.json
+/ollama-models/
+/ollama-runtime/
+*.joblib
+*.onnx
+*.gguf
+*.pkl
+*.pickle
+*.safetensors
+/secrets*
+/*.secret
+/acceptance_state.json
+/data*/

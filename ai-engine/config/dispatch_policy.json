@@ -1,0 +1,19 @@
+{
+  "status": "provisional",
+  "note": "Temporary M3 policy, not approved by the team or an event safety lead (open items G3 and G4). A category without an entry under 'categories' has no eligible staff.",
+  "categories": {
+    "medical": {
+      "any_of_roles": ["medical_responder"],
+      "all_of_qualifications": ["first_aid"]
+    }
+  },
+  "departments": {
+    "medical": "medical",
+    "security": "security",
+    "fire_safety": "fire_safety",
+    "crowd": "security",
+    "infrastructure": "technical",
+    "logistics": "logistics",
+    "other": "supervisors"
+  }
+}
