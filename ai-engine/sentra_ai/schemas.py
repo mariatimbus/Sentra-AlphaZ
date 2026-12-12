@@ -50,6 +50,7 @@ StaffStatus = Literal["available", "busy", "offline_unknown", "off_duty"]
 Role = Literal[
     "staff", "medical_responder", "security_responder", "fire_safety",
     "logistics", "supervisor", "commander", "administrator",
+    "stage_manager", "sound_engineer", "lighting_operator", "screen_operator", "safety_officer", "security_chief",
 ]
 DeliveryState = Literal["queued", "relayed", "delivered", "read", "expired", "failed"]
 

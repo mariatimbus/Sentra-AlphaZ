@@ -137,6 +137,21 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     public async Task<bool> IsEventAdmin(Guid eventId) =>
         IsAdmin && await StaffIn(eventId) is { } s && s.Roles.Intersect(EventAdminRoles).Any();
 
+    private const string DemoSupervisor = "Ana Z. · Sup"; // Services/Setup.cs DemoSeed
+
+    /// The name typed when the account was made (Supabase user_metadata), else the start of the email.
+    private string AccountName(string email)
+    {
+        try
+        {
+            using var meta = JsonDocument.Parse(P.FindFirstValue("user_metadata") ?? "{}");
+            if (meta.RootElement.ValueKind == JsonValueKind.Object && meta.RootElement.TryGetProperty("name", out var n)
+                && n.ValueKind == JsonValueKind.String && n.GetString()!.Trim() is { Length: > 0 and <= 80 } name) return name;
+        }
+        catch (JsonException) { }
+        return email.Split('@')[0];
+    }
+
     /// Staff record of this account in the event. First use links it by email (accounts are matched case-insensitively).
     public async Task<Staff?> StaffIn(Guid eventId)
     {
@@ -146,7 +161,13 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
         if (P.FindFirstValue("iss") == SupabaseAuth.SimulationIssuer)
             return demo ? (await db.Staff.Where(x => x.EventId == eventId).ToListAsync()).FirstOrDefault(x => x.Roles.Contains("supervisor")) : null;
         var s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == id);
-        if (s is not null || Email is not { } email) return s;
+        if (Email is not { } email) return s;
+        if (s is not null)
+        {
+            // an account linked before its name replaced the placeholder
+            if (demo && IsAdmin && s.DisplayName == DemoSupervisor) { s.DisplayName = $"{AccountName(email)} · Sup"; await db.SaveChangesAsync(); }
+            return s;
+        }
         var lower = email.ToLowerInvariant();
         s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == null && x.Email == lower);
         // demo only: the demo staff have no emails, so the first admin to sign in becomes the demo supervisor,
@@ -159,7 +180,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
             {
                 s = new Staff
                 {
-                    Id = Guid.NewGuid(), EventId = eventId, DisplayName = $"{lower.Split('@')[0]} · Sup", Roles = ["supervisor"], Qualifications = ["incident_command"],
+                    Id = Guid.NewGuid(), EventId = eventId, DisplayName = $"{AccountName(email)} · Sup", Roles = ["supervisor"], Qualifications = ["incident_command"],
                     Status = StaffStatus.Available, Department = template.Department, Email = lower,
                     Location = new Location { ZoneId = template.Location.ZoneId, Latitude = template.Location.Latitude, Longitude = template.Location.Longitude,
                         ObservedAt = DateTime.UtcNow, Source = LocationSource.Manual },
@@ -168,6 +189,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
             }
         }
         if (s is null) return null;
+        if (demo && IsAdmin && s.DisplayName == DemoSupervisor) s.DisplayName = $"{AccountName(email)} · Sup";
         s.UserId = id;
         await db.SaveChangesAsync();
         return s;

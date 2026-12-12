@@ -105,7 +105,7 @@ public class AiIntegrationTests
         Assert.Equal("ok", r.Headers.GetValues("X-Sentra-Ai-State").Single());
         var d = await r.Read();
         Assert.Empty(d.GetProperty("candidates").EnumerateArray());
-        Assert.Equal(16, d.GetProperty("excluded").GetArrayLength());
+        Assert.Equal(23, d.GetProperty("excluded").GetArrayLength());
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class AiIntegrationTests
         var d = await (await admin.PostAsync($"/api/incidents/{await NewIncident(app, admin)}/dispatch-suggestion", null)).Read();
         var ranked = d.GetProperty("candidates").EnumerateArray().Select(c => c.GetProperty("staff_id").GetGuid()).ToList();
         Assert.Equal(new[] { 1, 2, 4 }.Select(TestApp.StaffNo).OrderBy(x => x), ranked.OrderBy(x => x)); // medical role AND first_aid AND available
-        Assert.Equal(16, ranked.Count + d.GetProperty("excluded").GetArrayLength());
+        Assert.Equal(23, ranked.Count + d.GetProperty("excluded").GetArrayLength());
         foreach (var c in d.GetProperty("candidates").EnumerateArray())
             Assert.DoesNotContain("GEOMETRIC", string.Join(" ", c.GetProperty("reasons").EnumerateArray().Select(x => x.GetString()))); // no coordinates: no invented distance
         var cristi = d.GetProperty("excluded").EnumerateArray().First(e => e.GetProperty("staff_id").GetGuid() == TestApp.StaffNo(7)); // first_aid without the medical role
