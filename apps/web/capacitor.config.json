@@ -1,0 +1,6 @@
+{
+  "appId": "app.sentra.ios",
+  "appName": "SENTRA",
+  "webDir": "dist",
+  "ios": { "backgroundColor": "#050505", "contentInset": "never" }
+}

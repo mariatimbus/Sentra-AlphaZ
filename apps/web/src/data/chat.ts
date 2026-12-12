@@ -34,6 +34,8 @@ export let SERVERS: Server[] = [
     { id: 'technical', name: 'technical', topic: 'Power, lighting, network' },
   ] },
 ]
+// Rebuild from the complete catalogue, even after an empty cache or a different account.
+const SERVER_CATALOGUE = SERVERS.map(({ channels: _channels, ...server }) => server)
 export interface ApiChannel { id: string; name: string; department: string | null; admin_only: boolean }
 const DEPT_SERVER: Record<string, string> = { medical: 'medical', security: 'security', fire_safety: 'fire', logistics: 'ops', technical: 'ops' }
 const TOPIC: Record<string, string> = {
@@ -43,7 +45,7 @@ const TOPIC: Record<string, string> = {
 /** Live mode: my staff id ('' when the account has none) and the channels the backend lets me read, grouped like the simulation's servers. */
 export function setChat(me: string, channels: ApiChannel[]) {
   ME = me
-  const servers = SERVERS.map((s) => ({ ...s, channels: [] as Channel[] }))
+  const servers = SERVER_CATALOGUE.map((s) => ({ ...s, channels: [] as Channel[] }))
   for (const c of channels) servers.find((s) => s.id === (c.department ? DEPT_SERVER[c.department] : 'hq'))?.channels.push({ id: c.id, name: c.name, topic: TOPIC[c.name] ?? (c.admin_only ? 'Admins only' : '') })
   SERVERS = servers.filter((s) => s.channels.length)
 }

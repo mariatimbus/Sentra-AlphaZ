@@ -1,0 +1,7 @@
+import { defineConfig } from '@playwright/test'
+
+export default defineConfig({
+  testDir: './e2e',
+  testMatch: '**/*.e2e.ts',
+  use: { baseURL: process.env.DEMO_URL || 'http://127.0.0.1:4173', channel: 'chromium', headless: true },
+})

@@ -1,0 +1,46 @@
+import { expect, test } from '@playwright/test'
+
+test('public entry opens the landing; console stays behind its own entry', async ({ page }) => {
+  const chunks: string[] = []
+  page.on('request', r => chunks.push(r.url()))
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Emergency coordination built for when the network drops.')
+  expect(chunks.some(url => /\/App-[^/]+\.js/.test(url))).toBe(false)
+  await page.getByRole('link', { name: 'Open the console' }).first().click()
+  await expect(page).toHaveURL(/\/app$/)
+  await expect(page.getByRole('button', { name: 'Look around as a guest' })).toBeVisible()
+  await page.getByRole('button', { name: 'Look around as a guest' }).click()
+  await expect(page.getByRole('tab', { name: 'Map', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('tab', { name: 'Map', exact: true })).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await page.goto('/about')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+test('phone guest can inspect map incidents and write in chat', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.goto('/app')
+  await page.getByRole('button', { name: 'Look around as a guest' }).click()
+  await expect(page.getByRole('tab', { name: 'Map', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /open.*to acknowledge/ }).click()
+  await expect(page.locator('.panel')).toHaveClass(/is-up/)
+  await page.getByRole('button', { name: /open.*to acknowledge/ }).click()
+  await page.getByRole('tab', { name: /^Chat/ }).click()
+  await page.locator('.channels button').first().click()
+  await page.getByRole('button', { name: 'On my way' }).click()
+  await expect(page.getByRole('log').getByText('On my way')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('landing demo is a playable full HD video', async ({ page }) => {
+  await page.goto('/')
+  const video = page.locator('video')
+  await video.scrollIntoViewIfNeeded()
+  await video.evaluate(async element => { element.muted = true; await element.play() })
+  await expect.poll(() => video.evaluate(element => element.currentTime)).toBeGreaterThan(0)
+  expect(await video.evaluate(element => element.videoWidth)).toBe(1920)
+  expect(await video.evaluate(element => element.videoHeight)).toBe(1080)
+  expect(await video.evaluate(element => element.duration)).toBeGreaterThan(25)
+})

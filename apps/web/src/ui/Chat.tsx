@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Users, Check, CheckCheck, Clock, Flame, Hash, HeartPulse, MapPin, Megaphone, MessageCircle, Send, Shield, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, Users, Check, CheckCheck, Clock, Flame, Hash, HeartPulse, MapPin, Megaphone, MessageCircle, Send, Shield, SlidersHorizontal, Wrench, type LucideIcon } from 'lucide-react'
 import { unread, useStore } from '../store'
 import { useAuth } from '../auth/AuthGate'
 import { channelById, keyOf, ME, QUICK, SERVERS } from '../data/chat'
@@ -19,12 +19,16 @@ const STATE: Record<Message['delivery_state'], [LucideIcon, string]> = {
 
 export function Chat({ active }: { active: boolean }) {
   const { s, d } = useStore()
-  const { guest } = useAuth()
-  const [picked, setKey] = useState('med-dispatch')
-  const [pickedServer, setServer] = useState('medical')
+  const { profile } = useAuth()
+  const [picked, setKey] = useState('general')
+  const [pickedServer, setServer] = useState('hq')
   // live mode replaces the channel list after the first render: fall back to the first channel the server gave us
-  const server = pickedServer === 'dm' || SERVERS.some((x) => x.id === pickedServer) ? pickedServer : SERVERS[0]?.id ?? 'dm'
-  const key = picked.startsWith('dm:') || channelById(picked) ? picked : SERVERS.find((x) => x.id === server)?.channels[0]?.id ?? ''
+  const server = pickedServer === 'dm' || SERVERS.some((x) => x.id === pickedServer) ? pickedServer : SERVERS[0]?.id ?? 'hq'
+  const srv = SERVERS.find((x) => x.id === server)
+  const general = SERVERS.flatMap(x => x.channels).find(c => c.name === 'general')
+  const channels = [...(srv?.channels ?? [])].sort((a, b) => Number(b.name === 'general') - Number(a.name === 'general'))
+  const key = server === 'dm' ? (picked.startsWith('dm:') ? picked : '')
+    : channels.find(c => c.id === picked)?.id ?? channels[0]?.id ?? ''
   const [inRoom, setInRoom] = useState(false) // phones show either the channel list or the room
   const [showMembers, setShowMembers] = useState(true)
   const open = (k: string) => { setKey(k); setInRoom(true) }
@@ -38,25 +42,30 @@ export function Chat({ active }: { active: boolean }) {
   const last = shown.at(-1)?.id
   useEffect(() => { if (active) d({ type: 'read', key }) }, [d, key, last, active])
 
-  const srv = SERVERS.find((x) => x.id === server)
   const channel = channelById(key)
   const peer = key.startsWith('dm:') ? s.staff.find((p) => `dm:${p.id}` === key) : undefined
+  const readOnly = channel?.name === 'announcements' && profile.role !== 'admin'
+  const canWrite = !!(channel || peer) && !readOnly
   return (
     <section className={`chat${inRoom ? ' in-room' : ''}${showMembers ? ' with-members' : ''}`} aria-label="Staff chat" hidden={!active}>
       <nav className="servers" aria-label="Servers">
         <ServerBtn label="Direct messages" on={server === 'dm'} badge={dmUnread} onClick={() => setServer('dm')}><MessageCircle size={20} /></ServerBtn>
         <hr />
         {SERVERS.map((x) => { const I = SERVER_ICON[x.id]; return (
-          <ServerBtn key={x.id} label={x.name} on={server === x.id} badge={serverUnread(x.id)} onClick={() => { setServer(x.id); if (!x.channels.some((c) => c.id === key)) setKey(x.channels[0].id) }}><I size={20} /></ServerBtn>
+          <ServerBtn key={x.id} label={x.name} on={server === x.id} badge={serverUnread(x.id)} onClick={() => { setServer(x.id); if (!x.channels.some((c) => c.id === key)) setKey(x.channels.find(c => c.name === 'general')?.id ?? x.channels[0].id) }}><I size={20} /></ServerBtn>
         ) })}
       </nav>
 
       <aside className="channels">
-        <header><h2>{srv ? srv.name : 'Direct messages'}</h2></header>
+        <header><h2>{server === 'dm' ? 'Direct messages' : srv?.name ?? 'Channels'}</h2></header>
         <ul>
-          {srv ? srv.channels.map((c) => <Row key={c.id} on={key === c.id} n={count(c.id)} onClick={() => open(c.id)}><Hash size={16} />{c.name}</Row>)
-            : people.map((p) => <Row key={p.id} on={key === `dm:${p.id}`} n={count(`dm:${p.id}`)} onClick={() => open(`dm:${p.id}`)}><Avatar p={p} small status />{p.display_name}</Row>)}
+          {server !== 'dm' && general && !channels.some(c => c.id === general.id) && <Row on={false} n={count(general.id)} onClick={() => { setServer('hq'); open(general.id) }}><Hash size={16} />{general.name}</Row>}
+          {server === 'dm' ? people.map((p) => <Row key={p.id} on={key === `dm:${p.id}`} n={count(`dm:${p.id}`)} onClick={() => open(`dm:${p.id}`)}><Avatar p={p} small status />{p.display_name}</Row>)
+            : channels.map((c) => <Row key={c.id} on={key === c.id} n={count(c.id)} onClick={() => open(c.id)}><Hash size={16} />{c.name}</Row>)}
         </ul>
+        {server !== 'dm' && !channels.length && <div className="chat-unavailable" role="status"><p>{s.error ?? 'Connect to the event hub to load your channels.'}</p><button className="btn" onClick={() => window.dispatchEvent(new Event('sentra:retry-transmission'))}>Reconnect</button></div>}
+        {server === 'dm' && !people.length && <p className="chat-unavailable">No other staff are available yet.</p>}
+
       </aside>
 
       <main className="room">
@@ -68,8 +77,9 @@ export function Chat({ active }: { active: boolean }) {
         </header>
         {s.network !== 'hub_online' && <p className="room-net" role="status">Hub not reachable. Your messages wait in the queue and send when a path is back; nothing is marked delivered before that.</p>}
         <Messages list={shown} staff={s.staff} />
-        {guest ? <p className="guest-note" role="status">Guest mode: you can read the channels. Sign in to write.</p> : <Composer key={key} onSend={(body, priority) => d({ type: 'send_message', to: peer ? { recipient: peer.id } : { channel: key }, body, priority })}
-          placeholder={channel ? `Message #${channel.name}` : `Message ${peer?.display_name.split(' · ')[0] ?? ''}`} />}
+        {readOnly && <p className="guest-note" role="status">Only event admins can post announcements. Use General to chat.</p>}
+        <Composer key={key} disabled={!canWrite} onSend={(body, priority, onStored) => d({ type: 'send_message', to: peer ? { recipient: peer.id } : { channel: key }, body, priority, onStored })}
+          placeholder={channel ? `Message #${channel.name}` : `Message ${peer?.display_name.split(' · ')[0] ?? ''}`} />
       </main>
 
       {showMembers && <aside className="members" aria-label="Members">
@@ -142,22 +152,23 @@ function Messages({ list, staff }: { list: Message[]; staff: Staff[] }) {
   )
 }
 
-function Composer({ onSend, placeholder }: { onSend: (body: string, p: Priority) => void; placeholder: string }) {
+function Composer({ onSend, placeholder, disabled = false }: { disabled?: boolean; onSend: (body: string, p: Priority, onStored: () => void) => void; placeholder: string }) {
   const [text, setText] = useState('')
   const [priority, setPriority] = useState<Priority>('normal')
   const [zone, setZone] = useState('')
+  const [options, setOptions] = useState(false) // phones: priority and zone sit behind one button
   const send = (body = text) => {
-    if (!body.trim()) return
+    if (disabled || !body.trim()) return
     const z = ZONES.find((x) => x.id === zone)
-    onSend(z ? `[${z.name}] ${body.trim()}` : body.trim(), priority)
-    setText(''); setPriority('normal')
+    onSend(z ? `[${z.name}] ${body.trim()}` : body.trim(), priority, () => { setText(''); setPriority('normal') })
   }
   return (
     <form className="composer" onSubmit={(e) => { e.preventDefault(); send() }}>
       <div className="quick" role="group" aria-label="Quick replies">
-        {QUICK.map((q) => <button type="button" key={q} className="chip" onClick={() => send(q)}>{q}</button>)}
+        {QUICK.map((q) => <button type="button" key={q} className="chip" disabled={disabled} onClick={() => send(q)}>{q}</button>)}
       </div>
-      <div className={`compose-box prio-${priority}`}>
+      <div className={`compose-box prio-${priority}${options || zone || priority !== 'normal' ? ' show-options' : ''}`}>
+        <button type="button" className="compose-options" aria-label="Priority and zone" aria-expanded={options} onPointerDown={(e) => e.preventDefault()} onClick={() => setOptions((v) => !v)}><SlidersHorizontal size={18} /></button>
         <select value={priority} onChange={(e) => setPriority(e.target.value as Priority)} aria-label="Priority">
           <option value="low">Low</option><option value="normal">Normal</option><option value="urgent">Urgent</option><option value="critical">Critical</option>
         </select>
@@ -165,8 +176,8 @@ function Composer({ onSend, placeholder }: { onSend: (body: string, p: Priority)
           <option value="">No zone</option>
           {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
         </select>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label="Message" maxLength={2000} enterKeyHint="send" />
-        <button className="send" aria-label="Send" disabled={!text.trim()}><Send size={18} /></button>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={placeholder} aria-label="Message" disabled={disabled} maxLength={2000} enterKeyHint="send" />
+        <button className="send" aria-label="Send" disabled={disabled || !text.trim()}><Send size={18} /></button>
       </div>
     </form>
   )
