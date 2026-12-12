@@ -1,11 +1,11 @@
 # SENTRA AI service: integration contract
 
-Status: **version 0.2.0 is approved for continued development and acceptance testing. It is not approved for publication, and the AI contract
+Status: **version 0.3.0 is approved for continued development and acceptance testing. It is not approved for publication, and the AI contract
 reconciliation is not closed** until the acceptance tests in [ai-contract-acceptance.md](ai-contract-acceptance.md) pass, the consumer package in
 [m2-consumer/](m2-consumer/README.md) is accepted by the edge backend owner, and the contract is published through an approved pull request
 into `integration/i2`.
 
-This document accompanies `shared/api/ai.openapi.yaml` (version 0.2.0). The OpenAPI file is the machine-readable contract; this document explains
+This document accompanies `shared/api/ai.openapi.yaml` (version 0.3.0). The OpenAPI file is the machine-readable contract; this document explains
 what the released implementation does, what the edge backend (M2) must do as the caller, and which work remains. Behaviour the implementation does not
 have today is never described here as current behaviour: it appears only as an obligation, and is marked as such.
 
@@ -15,7 +15,7 @@ have today is never described here as current behaviour: it appears only as an o
 |---|---|
 | Base URL | `http://127.0.0.1:8010` (loopback, same host as the edge backend) |
 | Callers | The edge backend only. Not a browser, mobile or gateway API; never reachable from a LAN or public interface |
-| Operations | `GET /health`, `POST /analyze`, `POST /dispatch`. No other operation, no internal engine, no model administration |
+| Operations | `GET /health`, `POST /analyze`, `POST /dispatch`; since 0.3.0 also `POST /summary`, `POST /simulate` and `POST /crowd`, specified in [advanced-integration-handoff.md](advanced-integration-handoff.md). No other operation, no internal engine, no model administration |
 | Content | `application/json` requests and responses; UTF-8; one JSON document per request |
 | Effects | None. The service stores nothing, assigns nobody, creates no incident and sends no notification |
 | Output status | Advisory. `requires_human_review` is always `true` |

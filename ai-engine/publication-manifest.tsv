@@ -3,6 +3,8 @@ runtime	ai-engine/sentra_ai/__init__.py
 runtime	ai-engine/sentra_ai/__main__.py
 runtime	ai-engine/sentra_ai/config.py
 runtime	ai-engine/sentra_ai/schemas.py
+runtime	ai-engine/sentra_ai/advanced_schemas.py
+runtime	ai-engine/sentra_ai/advanced.py
 runtime	ai-engine/sentra_ai/api/__init__.py
 runtime	ai-engine/sentra_ai/api/app.py
 runtime	ai-engine/sentra_ai/api/auth.py
@@ -69,8 +71,10 @@ aggregate-report	ai-engine/reports/m3_11_b1.md
 aggregate-report	ai-engine/reports/m3_11_b2.md
 test-support	ai-engine/tests/conftest.py
 test-support	ai-engine/tests/contract_harness.py
+test-support	ai-engine/tests/advanced_data.py
 test-support	ai-engine/pytest.ini
 core-test	ai-engine/tests/test_analyze.py
+core-test	ai-engine/tests/test_advanced.py
 core-test	ai-engine/tests/test_auth_errors.py
 core-test	ai-engine/tests/test_consumer_fixtures.py
 core-test	ai-engine/tests/test_contract_acceptance.py

@@ -25,7 +25,7 @@ Run in process against the released service with the candidate contract. Part of
 | ID | Check | Expected |
 |---|---|---|
 | A-01 | The OpenAPI file parses, validates structurally and every local `$ref` resolves | Pass with the repository validator and a second structural check |
-| A-02 | Served routes equal documented operations (`/health` GET, `/analyze` POST, `/dispatch` POST) | Equal sets |
+| A-02 | Served routes equal documented operations (`/health` GET, `/analyze` POST, `/dispatch` POST, and since 0.3.0 `/summary` POST, `/simulate` POST, `/crowd` POST) | Equal sets |
 | A-03 | Every embedded example validates against its schema | All valid |
 | A-04 | Component schemas equal the shared JSON schemas after normalisation | Equal |
 | A-05 | Differential mutation test: for every field of the fictional request, delete, null, wrong type, empty, negative, extra field, boundary lengths | The runtime never rejects what the schema accepts except in the documented stricter cases; the runtime never accepts what the schema rejects |

@@ -186,7 +186,9 @@ def test_policy_is_validated(fields):
 
 
 def test_no_public_endpoint_was_added():
-    assert {route.path for route in router.routes} == {"/health", "/analyze", "/dispatch"}
+    # Contract 0.3.0 adds /summary, /simulate and /crowd; no other path may appear.
+    assert {route.path for route in router.routes} == {
+        "/health", "/analyze", "/dispatch", "/summary", "/simulate", "/crowd"}
 
 
 # --- state changes (regression cases, not evaluation evidence) -----------------
