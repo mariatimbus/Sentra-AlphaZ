@@ -4,8 +4,11 @@ import android.app.Application
 import android.provider.Settings
 import app.sentra.mobile.data.ChatRepository
 import app.sentra.mobile.data.db.SentraDatabase
+import app.sentra.mobile.data.gateway.BleGatewayTransport
 import app.sentra.mobile.data.gateway.GatewaySettings
+import app.sentra.mobile.data.gateway.GatewayStatus
 import app.sentra.mobile.data.gateway.HttpGatewayTransport
+import app.sentra.mobile.data.gateway.SwitchingTransport
 import app.sentra.mobile.data.model.DemoData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,19 +25,25 @@ class SentraApp : Application() {
         private set
     lateinit var hubTransport: HttpGatewayTransport
         private set
+    val gatewayStatus = GatewayStatus()
 
     override fun onCreate() {
         super.onCreate()
         gatewaySettings = GatewaySettings(this)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty().take(8)
-        hubTransport = HttpGatewayTransport(gatewaySettings, gatewayId = "android-$androidId")
+        hubTransport = HttpGatewayTransport(gatewaySettings, gatewayId = "android-$androidId", status = gatewayStatus)
+        val transport = SwitchingTransport(
+            gatewaySettings,
+            ble = BleGatewayTransport(this, gatewaySettings, gatewayStatus),
+            wifi = hubTransport,
+        )
         // Identitatea se alege în Setări și se aplică la repornirea aplicației.
         val me = DemoData.identity(gatewaySettings.load().staffId)
         val db = SentraDatabase.create(this)
-        chatRepository = ChatRepository(db.messageDao(), hubTransport, me)
+        chatRepository = ChatRepository(db.messageDao(), transport, me)
 
         appScope.launch { chatRepository.seedIfEmpty() }
-        // Store-and-forward: reîncearcă periodic mesajele rămase în coadă (hub oprit, Wi-Fi pierdut).
+        // Store-and-forward: reîncearcă periodic mesajele rămase în coadă (gateway departe, hub oprit, Wi-Fi pierdut).
         appScope.launch {
             while (true) {
                 delay(RETRY_INTERVAL_MS)

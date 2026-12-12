@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("settings") {
                         SettingsScreen(
-                            viewModel = viewModel { SettingsViewModel(app.gatewaySettings, app.hubTransport, repository.me.id) },
+                            viewModel = viewModel { SettingsViewModel(app.gatewaySettings, app.hubTransport, app.gatewayStatus, repository.me.id) },
                             onBack = { nav.popBackStack() },
                         )
                     }

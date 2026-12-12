@@ -8,13 +8,17 @@ import java.util.Base64
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
 
+enum class TransportMode { BLE, WIFI }
+
 data class GatewayConfig(
+    val mode: TransportMode,
     val hubUrl: String,
     val keyId: String,
     val staffId: String?,
     val hasKey: Boolean,
 ) {
-    val isComplete get() = hubUrl.isNotBlank() && keyId.isNotBlank() && hasKey
+    /** BLE are nevoie doar de cheie (adresa hub-ului o știe gateway-ul); Wi-Fi are nevoie și de adresă. */
+    val isComplete get() = keyId.isNotBlank() && hasKey && (mode == TransportMode.BLE || hubUrl.isNotBlank())
 }
 
 /**
@@ -25,6 +29,7 @@ class GatewaySettings(context: Context) {
     private val prefs = context.getSharedPreferences("gateway", Context.MODE_PRIVATE)
 
     fun load() = GatewayConfig(
+        mode = runCatching { TransportMode.valueOf(prefs.getString(MODE, null) ?: "") }.getOrDefault(TransportMode.BLE),
         hubUrl = prefs.getString(HUB_URL, "").orEmpty(),
         keyId = prefs.getString(KEY_ID, "pi1").orEmpty(),
         staffId = prefs.getString(STAFF_ID, null),
@@ -32,9 +37,10 @@ class GatewaySettings(context: Context) {
     )
 
     /** keyBase64 gol = păstrează cheia existentă. */
-    fun save(hubUrl: String, keyId: String, staffId: String, keyBase64: String) {
+    fun save(mode: TransportMode, hubUrl: String, keyId: String, staffId: String, keyBase64: String) {
         if (keyBase64.isNotBlank()) importKey(keyBase64.trim())
         prefs.edit()
+            .putString(MODE, mode.name)
             .putString(HUB_URL, hubUrl.trim().trimEnd('/'))
             .putString(KEY_ID, keyId.trim())
             .putString(STAFF_ID, staffId)
@@ -62,6 +68,7 @@ class GatewaySettings(context: Context) {
 
     private companion object {
         const val ALIAS = "sentra_gateway_hmac"
+        const val MODE = "transport_mode"
         const val HUB_URL = "hub_url"
         const val KEY_ID = "key_id"
         const val STAFF_ID = "staff_id"
