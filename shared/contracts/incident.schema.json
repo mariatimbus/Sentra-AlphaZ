@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentra.example/contracts/incident.schema.json",
+  "title": "incident",
+  "description": "Proposed v0.1 integration contract; not an implemented service.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "category": {
+      "enum": [
+        "medical",
+        "security",
+        "fire_safety",
+        "crowd",
+        "infrastructure",
+        "logistics",
+        "other"
+      ]
+    },
+    "priority": {
+      "enum": [
+        "critical",
+        "urgent",
+        "normal",
+        "low"
+      ]
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "location": {
+      "$ref": "location.schema.json"
+    },
+    "status": {
+      "enum": [
+        "reported",
+        "reviewed",
+        "assigned",
+        "acknowledged",
+        "in_progress",
+        "escalated",
+        "resolved",
+        "cancelled"
+      ]
+    },
+    "reporter_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignee_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "source_message_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "id",
+    "event_id",
+    "category",
+    "priority",
+    "description",
+    "location",
+    "status",
+    "reporter_id",
+    "assignee_id",
+    "source_message_id",
+    "created_at",
+    "updated_at",
+    "version"
+  ]
+}

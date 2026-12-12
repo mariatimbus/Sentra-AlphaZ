@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentra.example/contracts/staff.schema.json",
+  "title": "staff",
+  "description": "Proposed v0.1 integration contract; not an implemented service.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "staff",
+          "medical_responder",
+          "security_responder",
+          "fire_safety",
+          "logistics",
+          "supervisor",
+          "commander",
+          "administrator"
+        ]
+      }
+    },
+    "qualifications": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "status": {
+      "enum": [
+        "available",
+        "busy",
+        "offline_unknown",
+        "off_duty"
+      ]
+    },
+    "location": {
+      "anyOf": [
+        {
+          "$ref": "location.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "required": [
+    "id",
+    "event_id",
+    "display_name",
+    "roles",
+    "qualifications",
+    "status",
+    "location",
+    "version"
+  ]
+}
