@@ -1,5 +1,11 @@
 package app.sentra.mobile.ui.map
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -7,20 +13,13 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -29,23 +28,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.sentra.mobile.data.model.DemoData
 import app.sentra.mobile.data.model.Incident
-import app.sentra.mobile.data.model.Priority
+import app.sentra.mobile.data.model.IncidentStatus
 import app.sentra.mobile.data.model.Zone
+import app.sentra.mobile.ui.components.PrimaryButton
+import app.sentra.mobile.ui.components.RoundIconButton
+import app.sentra.mobile.ui.components.SentraCard
+import app.sentra.mobile.ui.components.SentraTopBar
+import app.sentra.mobile.ui.components.StatusPill
 import app.sentra.mobile.ui.incidents.IncidentsViewModel
+import app.sentra.mobile.ui.theme.Anton
+import app.sentra.mobile.ui.theme.Sentra
+import app.sentra.mobile.ui.theme.SentraType
 import app.sentra.mobile.ui.theme.color
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -78,7 +85,6 @@ private fun Incident.position(): Pair<Double, Double>? {
     return z.latitude to z.longitude
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(viewModel: IncidentsViewModel, focusIncidentId: String?, onBack: () -> Unit, onOpenIncidents: () -> Unit) {
     val incidents by viewModel.incidents.collectAsStateWithLifecycle()
@@ -87,20 +93,19 @@ fun MapScreen(viewModel: IncidentsViewModel, focusIncidentId: String?, onBack: (
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     val text = rememberTextMeasurer()
-    val zoneFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-    val zoneLine = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-    val label = MaterialTheme.colorScheme.onSurface
-    val pin = Priority.CRITICAL.color()
+    // Singura mișcare de pe ecran: pulsul farurilor de incident, ca pe harta 3D de pe web.
+    val pulse by rememberInfiniteTransition(label = "beacon").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), RepeatMode.Restart), label = "pulse",
+    )
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Hartă · ${open.size} incident(e) deschise") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Înapoi") } },
-            )
-        },
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxSize().background(Sentra.Night)) {
+        SentraTopBar(
+            title = "Hartă",
+            subtitle = if (open.isEmpty()) "Niciun incident deschis" else "${open.size} incident(e) deschise",
+            navigation = { RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "Înapoi", onBack) },
+        )
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             Canvas(
                 Modifier
                     .fillMaxSize()
@@ -128,36 +133,50 @@ fun MapScreen(viewModel: IncidentsViewModel, focusIncidentId: String?, onBack: (
                 for (z in DemoData.zones) {
                     val c = screen(proj.point(z.latitude, z.longitude))
                     val r = proj.radiusPx(z.radiusM) * zoom
-                    drawCircle(zoneFill, r, c)
-                    drawCircle(zoneLine, r, c, style = Stroke(width = 2f))
-                    val t = text.measure(z.short, TextStyle(fontSize = 11.sp, color = label, fontWeight = FontWeight.Medium))
+                    val stage = z.kind == "stage"
+                    // Fără date de aglomerație pe telefon: zonele rămân neutre (nu verzi). Scenele, conturate în verde acid.
+                    drawCircle(if (stage) Sentra.Green.copy(alpha = 0.08f) else Sentra.Surface2, r, c)
+                    drawCircle(if (stage) Sentra.Green else Sentra.Edge2, r, c, style = Stroke(width = if (stage) 3f else 2f))
+                    val t = text.measure(
+                        z.short,
+                        TextStyle(fontFamily = Anton, fontSize = 13.sp, color = if (stage) Sentra.Green else Sentra.Label2, letterSpacing = 0.04.em),
+                    )
                     drawText(t, topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f))
                 }
                 for (inc in open) {
                     val (la, lo) = inc.position() ?: continue
                     val c = screen(proj.point(la, lo))
                     val isSel = inc.id == selected
-                    drawCircle(Color.White, if (isSel) 20f else 15f, c)
-                    drawCircle(pin, if (isSel) 16f else 11f, c)
+                    val core = if (isSel) 15f else 11f
+                    drawCircle(Sentra.Red.copy(alpha = 0.45f * (1f - pulse)), core + 34f * pulse, c)
+                    drawCircle(Sentra.Night, core + 4f, c)
+                    drawCircle(Sentra.Red, core, c)
+                    val tag = text.measure((inc.category?.label ?: "Incident").uppercase(), TextStyle(fontFamily = Anton, fontSize = 12.sp, color = Sentra.Night))
+                    val tl = c + Offset(-tag.size.width / 2f - 8f, -core - tag.size.height - 14f)
+                    drawRoundRect(Sentra.Red, tl, Size(tag.size.width + 16f, tag.size.height + 6f), CornerRadius(99f, 99f))
+                    drawText(tag, topLeft = tl + Offset(8f, 3f))
                 }
             }
             val sel = open.firstOrNull { it.id == selected }
-            Card(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp)) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (sel != null) {
-                        val zone = sel.zoneId?.let { DemoData.zoneById[it] }
-                        Text("${sel.category?.label ?: "Incident"} · ${zone?.name ?: "zonă necunoscută"}", fontWeight = FontWeight.Bold)
-                        Text(sel.description)
-                        Text(sel.status.label, style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = onOpenIncidents) {
-                            Text(if (sel.status == app.sentra.mobile.data.model.IncidentStatus.ASSIGNED) "Accept / Refuz" else "Vezi incidentul")
-                        }
-                    } else {
-                        Text(
-                            if (open.isEmpty()) "Niciun incident deschis asignat ție. Harta e locală: merge fără internet."
-                            else "Atinge un punct roșu ca să vezi incidentul. Două degete: zoom și deplasare.",
-                        )
+            SentraCard(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp), accent = if (sel != null) Sentra.Red else null) {
+                if (sel != null) {
+                    val zone = sel.zoneId?.let { DemoData.zoneById[it] }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text((sel.category?.label ?: "Incident").uppercase(), style = SentraType.Title, color = Sentra.Label, modifier = Modifier.weight(1f))
+                        StatusPill(sel.status.label, sel.status.color())
                     }
+                    Text(zone?.name ?: "Zonă necunoscută", style = SentraType.BodySm, color = Sentra.Label2)
+                    Text(sel.description, style = SentraType.Body, color = Sentra.Label)
+                    PrimaryButton(
+                        if (sel.status == IncidentStatus.ASSIGNED) "Accept / Refuz" else "Vezi incidentul",
+                        onOpenIncidents, Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                } else {
+                    Text(
+                        if (open.isEmpty()) "Niciun incident deschis asignat ție. Harta e locală: merge fără internet."
+                        else "Atinge un far roșu ca să vezi incidentul. Două degete: zoom și deplasare.",
+                        style = SentraType.Body, color = Sentra.Label2,
+                    )
                 }
             }
         }

@@ -37,7 +37,7 @@ class IncidentRepository(
     /** assignment: incident nou pentru mine, sau o versiune mai nouă a unuia cunoscut. Versiunile vechi sunt ignorate. */
     suspend fun applyAssignment(
         id: String, version: Int, status: String, category: String?, description: String,
-        zoneId: String?, latitude: Double?, longitude: Double?,
+        zoneId: String?, latitude: Double?, longitude: Double?, priority: String = "urgent",
     ): Boolean {
         val current = dao.get(eventId, id)
         if (current != null && current.version >= version) return false
@@ -45,6 +45,7 @@ class IncidentRepository(
             .copy(
                 version = version, status = status, category = category, description = description,
                 zoneId = zoneId, latitude = latitude, longitude = longitude, stillAssigned = true, updatedAt = clock.instant(),
+                priority = priority,
             )
         if (current == null) dao.insert(row) else dao.update(row)
         return true

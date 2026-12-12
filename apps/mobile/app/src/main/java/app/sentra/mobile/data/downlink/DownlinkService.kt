@@ -54,6 +54,9 @@ class PrefsCursor(context: Context) : DownlinkProcessor.Cursor {
     override fun set(seq: Long) = prefs.edit().putLong("after", seq).apply()
 }
 
+/** Sănătatea legăturii cu hub-ul, pentru banda de stare (ca ticker-ul de pe web: verde / auriu / roșu / necunoscut). */
+enum class LinkHealth { LIVE, SEARCHING, LOST, UNCONFIGURED }
+
 /**
  * Ține deschis drumul hub → telefon cât rulează aplicația: prin gateway BLE (implicit) sau direct la hub prin Wi-Fi (test).
  * Orice întrerupere duce la o reconectare, care cere de la gateway/hub tot ce a venit după ultimul seq.
@@ -68,19 +71,27 @@ class DownlinkRunner(
 ) {
     private val _status = MutableStateFlow("Downlink: oprit")
     val status: StateFlow<String> = _status.asStateFlow()
+    private val _health = MutableStateFlow(LinkHealth.UNCONFIGURED)
+    val health: StateFlow<LinkHealth> = _health.asStateFlow()
+
+    private fun report(text: String, health: LinkHealth) {
+        _status.value = text
+        _health.value = health
+    }
 
     fun start(scope: CoroutineScope) = scope.launch(Dispatchers.IO) {
         while (isActive) {
             val config = settings.load()
+            if (!config.isComplete) {
+                report("Downlink: aplicația nu e configurată", LinkHealth.UNCONFIGURED)
+                delay(RETRY_MS)
+                continue
+            }
             val outcome = runCatching {
-                when {
-                    !config.isComplete -> "Downlink: aplicația nu e configurată"
-                    config.mode == TransportMode.BLE -> bleSession()
-                    else -> wifiRound(config.hubUrl)
-                }
+                if (config.mode == TransportMode.BLE) bleSession() else wifiRound(config.hubUrl)
             }.getOrElse { "Downlink: ${it.message ?: it::class.simpleName}" }
             if (outcome != null) {
-                _status.value = outcome
+                report(outcome, LinkHealth.LOST)
                 delay(RETRY_MS)
             }
         }
@@ -91,7 +102,7 @@ class DownlinkRunner(
         if (!BleGatewayTransport.hasPermissions(context)) return "Downlink: lipsesc permisiunile Bluetooth"
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return "Downlink: Bluetooth este oprit"
-        _status.value = "Downlink: caut gateway-ul…"
+        report("Downlink: caut gateway-ul…", LinkHealth.SEARCHING)
         val device = withTimeoutOrNull(SCAN_MS) { scanForGateway(adapter.bluetoothLeScanner) }
             ?: return "Downlink: niciun gateway în apropiere"
         val gatt = GattClient(context, device)
@@ -105,13 +116,13 @@ class DownlinkRunner(
             }
             gatt.subscribe(BleGateway.DOWNLINK)
             gatt.write(BleGateway.SYNC, JSONObject().put("after", cursor.get()).toString().toByteArray())
-            _status.value = "Downlink: conectat la ${gatt.name} · seq ${cursor.get()}"
+            report("Downlink: conectat la ${gatt.name} · seq ${cursor.get()}", LinkHealth.LIVE)
             val reassembler = Reassembler()
             for ((uuid, value) in gatt.notifications) {
                 if (uuid != BleGateway.DOWNLINK) continue
                 val whole = reassembler.add(value) ?: continue
                 onResult(processor.process(JSONObject(whole.toString(Charsets.UTF_8))))
-                _status.value = "Downlink: conectat la ${gatt.name} · seq ${cursor.get()}"
+                report("Downlink: conectat la ${gatt.name} · seq ${cursor.get()}", LinkHealth.LIVE)
             }
             return "Downlink: legătura cu ${gatt.name} s-a închis, reconectez"
         } finally {
@@ -143,7 +154,7 @@ class DownlinkRunner(
         }
         val entries = body.getJSONArray("entries")
         for (i in 0 until entries.length()) onResult(processor.process(entries.getJSONObject(i)))
-        _status.value = "Downlink: Wi-Fi la hub · seq ${cursor.get()}"
+        report("Downlink: Wi-Fi la hub · seq ${cursor.get()}", LinkHealth.LIVE)
         null
     }
 
