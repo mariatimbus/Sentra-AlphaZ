@@ -61,7 +61,7 @@ export type Action =
   | { type: 'toggle_priority'; value: Priority }
   | { type: 'toggle_layer'; value: Layer }
   | { type: 'dispatch'; incidentId: string; staffId: string; override: boolean }
-  | { type: 'set_status'; incidentId: string; status: IncidentStatus }
+  | { type: 'set_status'; incidentId: string; status: IncidentStatus; reason?: string }
   | { type: 'ack_alert'; incidentId: string }
   | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string }
   | { type: 'set_network'; value: NetworkState }
@@ -176,7 +176,7 @@ export function reducer(s: State, a: Action): State {
       let staff = s.staff
       if ((a.status === 'resolved' || a.status === 'cancelled') && inc.assignee_id)
         staff = s.staff.map((p) => (p.id === inc.assignee_id ? { ...p, status: 'available' as const, version: p.version + 1 } : p))
-      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
+      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}${a.reason ? ` · ${a.reason}` : ''}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
       return updateIncident({ ...s, staff }, inc.id, { status: a.status }, ['human', label])
     }
     case 'create_incident': {

@@ -112,7 +112,7 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
         if (!inc) return
         call<Incident>(`/api/incidents/${inc.id}/status`, {
           request_id: uuid(), status: a.status === 'reported' ? 'reviewed' : a.status, // reopening goes back to review
-          reason: 'Set from the command center', expected_version: inc.version,
+          reason: a.reason?.trim() || 'Set from the command center', expected_version: inc.version,
         }).then(saved, fail)
         return
       case 'create_incident': {
