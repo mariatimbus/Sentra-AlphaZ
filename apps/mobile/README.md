@@ -34,6 +34,20 @@ Statusuri afișate (cele patru fapte sunt ținute separat):
 
 Neimplementat încă: marcarea „în lucru” / „rezolvat” din telefon (nu există încă în contract, de cerut la M2), ACK de livrare pentru mesaje directe, relay între telefoane (H1), identitate provizionată (H3, cu M2). Deschis cu echipa: trafic HTTP necriptat permis pentru toată aplicația, cheie legată de expeditor, vocabularul stărilor.
 
+## Cheia gateway-ului (echipă)
+
+Repo privat: cheia de test a gateway-ului e aici ca să o găsiți ușor. Nu faceți repo-ul public cu ea înăuntru; dacă ajunge undeva public, generați o cheie nouă pe hub și pe Pi.
+
+- ID cheie: `pi1`
+- Cheie (HMAC, base64): `ZI7lTOqPpehsFWPUPfmnWqKRQKhrOvF5Ns1CLwvS8n8=`
+
+Folosire:
+- **Build cu cheia inclusă** (colegii instalează și merge direct): în `apps/mobile/local.properties` adaugă `sentra.gatewayKey=ZI7lTOqPpehsFWPUPfmnWqKRQKhrOvF5Ns1CLwvS8n8=`, apoi construiește APK-ul.
+- **Pe un telefon deja instalat:** butonul de rețea din bara de sus → Setări → Bluetooth prin gateway → ID `pi1`, lipește cheia → Salvează.
+- Hub-ul o are ca `Gateway__Keys__pi1`, iar Pi-ul o primește cu `--key` (fișierul `gateway.key`).
+
+Un APK semnat de alt laptop nu se poate instala peste aplicația existentă (alt certificat de debug): dezinstalează întâi.
+
 ## Versiuni
 
 | | |
