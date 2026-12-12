@@ -48,6 +48,8 @@ object HubResults {
         "unknown_event", "unknown_sender", "unknown_message", "need_exactly_one_of_channel_or_recipient",
         "timestamps_must_be_utc_z", "unsupported_protocol_version", "report_needs_category_and_description",
         "incident_rejected", "bad_json", "bad_frame",
+        // incident_ack (gateway.md v0.2): decizia nu mai poate fi aplicată așa cum a fost luată
+        "version_conflict", "invalid_transition", "forbidden", "unknown_incident", "incident_ack_rejected",
     )
 
     fun isPermanent(reason: String?): Boolean = reason != null && reason in PERMANENT

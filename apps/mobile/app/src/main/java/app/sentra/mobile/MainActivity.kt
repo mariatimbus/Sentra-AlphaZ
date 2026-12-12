@@ -1,19 +1,30 @@
 package app.sentra.mobile
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.NavType
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import app.sentra.mobile.data.model.ConversationRef
 import app.sentra.mobile.ui.chat.ChatScreen
 import app.sentra.mobile.ui.chat.ChatViewModel
 import app.sentra.mobile.ui.conversations.ConversationsScreen
 import app.sentra.mobile.ui.conversations.ConversationsViewModel
+import app.sentra.mobile.ui.AlertNotifier
+import app.sentra.mobile.ui.incidents.IncidentsScreen
+import app.sentra.mobile.ui.incidents.IncidentsViewModel
+import app.sentra.mobile.ui.map.MapScreen
 import app.sentra.mobile.ui.reports.ReportsScreen
 import app.sentra.mobile.ui.reports.ReportsViewModel
 import app.sentra.mobile.ui.settings.SettingsScreen
@@ -21,7 +32,16 @@ import app.sentra.mobile.ui.settings.SettingsViewModel
 import app.sentra.mobile.ui.theme.SentraTheme
 
 class MainActivity : ComponentActivity() {
+    /** Deschis din notificarea de incident: lista de incidente. */
+    private val openRequest = mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openRequest.value = intent.getStringExtra(AlertNotifier.EXTRA_OPEN)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        openRequest.value = intent?.getStringExtra(AlertNotifier.EXTRA_OPEN)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val app = application as SentraApp
@@ -30,6 +50,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             SentraTheme {
                 val nav = rememberNavController()
+                val incidents by app.incidentRepository.observe().collectAsStateWithLifecycle(emptyList())
+                val openCount = incidents.count { it.stillAssigned && it.status.isOpen }
+                val request by openRequest
+                LaunchedEffect(request) {
+                    if (request == "incidents") { nav.navigate("incidents"); openRequest.value = null }
+                }
                 NavHost(navController = nav, startDestination = "conversations") {
                     composable("conversations") {
                         ConversationsScreen(
@@ -37,6 +63,9 @@ class MainActivity : ComponentActivity() {
                             myName = repository.me.displayName,
                             onSettings = { nav.navigate("settings") },
                             onReport = { nav.navigate("reports") },
+                            openIncidents = openCount,
+                            onIncidents = { nav.navigate("incidents") },
+                            onMap = { nav.navigate("map") },
                             onSos = { description ->
                                 // În scope-ul aplicației: SOS-ul se salvează și se trimite chiar dacă ecranul se schimbă.
                                 app.appScope.launch { app.reportRepository.sos(description) }
@@ -50,6 +79,24 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
+                    composable("incidents") {
+                        IncidentsScreen(
+                            viewModel = viewModel { IncidentsViewModel(app.incidentRepository, app.downlink.status) },
+                            onBack = { nav.popBackStack() },
+                            onMap = { id -> nav.navigate(if (id == null) "map" else "map?focus=$id") },
+                        )
+                    }
+                    composable(
+                        "map?focus={focus}",
+                        arguments = listOf(navArgument("focus") { type = NavType.StringType; nullable = true; defaultValue = null }),
+                    ) { entry ->
+                        MapScreen(
+                            viewModel = viewModel { IncidentsViewModel(app.incidentRepository, app.downlink.status) },
+                            focusIncidentId = entry.arguments?.getString("focus"),
+                            onBack = { nav.popBackStack() },
+                            onOpenIncidents = { nav.navigate("incidents") },
+                        )
+                    }
                     composable("reports") {
                         ReportsScreen(
                             viewModel = viewModel { ReportsViewModel(app.reportRepository) },
@@ -58,7 +105,7 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("settings") {
                         SettingsScreen(
-                            viewModel = viewModel { SettingsViewModel(app.gatewaySettings, app.hubTransport, app.gatewayStatus, repository.me.id) },
+                            viewModel = viewModel { SettingsViewModel(app.gatewaySettings, app.hubTransport, app.gatewayStatus, repository.me.id, app.hubKeys, app.downlink.status) },
                             onBack = { nav.popBackStack() },
                         )
                     }

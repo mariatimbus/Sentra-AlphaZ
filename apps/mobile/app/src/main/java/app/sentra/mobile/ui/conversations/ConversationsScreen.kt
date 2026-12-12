@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +17,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
@@ -54,6 +58,9 @@ fun ConversationsScreen(
     onSettings: () -> Unit,
     onReport: () -> Unit,
     onSos: (description: String) -> Unit,
+    openIncidents: Int,
+    onIncidents: () -> Unit,
+    onMap: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val now = Instant.now()
@@ -74,6 +81,12 @@ fun ConversationsScreen(
                 },
                 actions = {
                     Text(myName, style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = onMap) { Icon(Icons.Filled.Map, contentDescription = "Hartă") }
+                    IconButton(onClick = onIncidents) {
+                        BadgedBox(badge = { if (openIncidents > 0) Badge { Text("$openIncidents") } }) {
+                            Icon(Icons.Filled.Assignment, contentDescription = "Incidentele mele")
+                        }
+                    }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Filled.Settings, contentDescription = "Setări hub")
                     }

@@ -112,6 +112,45 @@ data class Envelope(
             )
         }
 
+        /** incident_ack (gateway.md v0.2): decizia omului asupra unui incident asignat, cu versiunea pe care a văzut-o. */
+        fun forIncidentAck(
+            messageId: String, eventId: String, senderId: String, incidentId: String,
+            accepted: Boolean, reason: String?, expectedVersion: Int, createdAt: Instant, expiresAt: Instant, keyId: String,
+        ): Envelope {
+            val fields = buildList {
+                add("\"incident_id\":" + Json.str(incidentId.lowercase()))
+                add("\"accepted\":$accepted")
+                if (!reason.isNullOrBlank()) add("\"reason\":" + Json.str(reason))
+                add("\"expected_version\":$expectedVersion")
+            }
+            return Envelope(
+                messageId = messageId, eventId = eventId, senderId = senderId, recipientId = null, channelId = null,
+                type = "incident_ack", priority = "urgent",
+                createdAt = timestamp(createdAt), expiresAt = timestamp(expiresAt), hopLimit = DEFAULT_HOP_LIMIT,
+                payload = fields.joinToString(",", "{", "}"), keyId = keyId,
+            )
+        }
+
+        /** Envelope primit (downlink), cu câmpurile text exact cum au venit, ca semnătura să poată fi verificată. */
+        fun fromJson(o: org.json.JSONObject): Envelope {
+            fun opt(name: String) = if (o.isNull(name)) null else o.getString(name)
+            return Envelope(
+                messageId = o.getString("message_id"),
+                eventId = o.getString("event_id"),
+                senderId = o.getString("sender_id"),
+                recipientId = opt("recipient_id"),
+                channelId = opt("channel_id"),
+                type = o.getString("type"),
+                priority = o.getString("priority"),
+                createdAt = o.getString("created_at"),
+                expiresAt = o.getString("expires_at"),
+                hopLimit = o.optInt("hop_limit", 0),
+                payload = o.getString("payload"),
+                keyId = o.getString("key_id"),
+                authenticationTag = o.getString("authentication_tag"),
+            ).also { require(o.optInt("protocol_version", 1) == PROTOCOL_VERSION) { "unsupported_protocol_version" } }
+        }
+
         fun batchJson(gatewayId: String, envelopes: List<Envelope>): String =
             "{\"gateway_id\":${Json.str(gatewayId)},\"envelopes\":[${envelopes.joinToString(",") { it.toJson() }}]}"
     }

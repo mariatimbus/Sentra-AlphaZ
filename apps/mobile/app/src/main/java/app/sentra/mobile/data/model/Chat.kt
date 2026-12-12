@@ -65,12 +65,12 @@ data class ChatMessage(
      * Starea afișată. Un mesaj încă nelivrat după expires_at este arătat ca expirat;
      * nu afișăm niciodată livrare dedusă din retransmitere.
      */
-    fun effectiveState(now: Instant): DeliveryState =
-        if (deliveryState in PENDING && now.isAfter(expiresAt)) DeliveryState.EXPIRED else deliveryState
-
-    private companion object {
-        val PENDING = setOf(DeliveryState.QUEUED, DeliveryState.RELAYED)
+    fun effectiveState(now: Instant): DeliveryState {
+        // Un mesaj pe care hub-ul l-a confirmat nu mai poate „expira”: a ajuns unde trebuia.
+        val stillPending = deliveryState == DeliveryState.QUEUED || (deliveryState == DeliveryState.RELAYED && !hubPersisted)
+        return if (stillPending && now.isAfter(expiresAt)) DeliveryState.EXPIRED else deliveryState
     }
+
 }
 
 /**
