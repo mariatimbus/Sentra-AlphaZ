@@ -8,14 +8,18 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
 @Database(
-    entities = [MessageEntity::class],
-    version = 2,
+    entities = [MessageEntity::class, ReportEntity::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)], // v2: coloanele cozii (attempts, next_attempt_at, hub_persisted, last_error)
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2), // v2: coloanele cozii (attempts, next_attempt_at, hub_persisted, last_error)
+        AutoMigration(from = 2, to = 3), // v3: tabela reports (incident și SOS)
+    ],
 )
 @TypeConverters(Converters::class)
 abstract class SentraDatabase : RoomDatabase() {
     abstract fun messageDao(): MessageDao
+    abstract fun reportDao(): ReportDao
 
     companion object {
         fun create(context: Context): SentraDatabase =

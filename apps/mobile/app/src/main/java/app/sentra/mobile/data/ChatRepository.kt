@@ -2,6 +2,7 @@ package app.sentra.mobile.data
 
 import app.sentra.mobile.data.db.MessageDao
 import app.sentra.mobile.data.db.MessageEntity
+import app.sentra.mobile.data.gateway.Envelope
 import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.model.ConversationRef
 import app.sentra.mobile.data.model.DeliveryState
@@ -16,8 +17,6 @@ import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
@@ -38,9 +37,8 @@ class ChatRepository(
     private val eventId: String = DemoData.EVENT_ID,
     private val clock: Clock = Clock.systemUTC(),
 ) {
-    /** Mesajele aflate acum într-o încercare de trimitere: împiedică două trimiteri simultane ale aceluiași mesaj. */
-    private val inFlight = mutableSetOf<String>()
-    private val inFlightLock = Mutex()
+    /** Împiedică două trimiteri simultane ale aceluiași mesaj. */
+    private val outbox = OutboxSender(transport)
 
     fun observeAll(): Flow<List<ChatMessage>> =
         dao.observeEvent(eventId).map { list -> list.map { it.toModel() } }
@@ -95,6 +93,34 @@ class ChatRepository(
         return if (existing.sameContentAs(message)) ReceiveResult.DUPLICATE else ReceiveResult.CONFLICT
     }
 
+    /**
+     * Envelope de la hub, primit prin gateway (downlink). Păstrează doar mesajele de canal și DM-urile mele.
+     * shortcut: semnătura ECDSA a hub-ului nu e verificată; verific-o cu cheia din /api/gateway/hub-key înainte de producție.
+     */
+    suspend fun receiveEnvelope(json: String): ReceiveResult? {
+        val o = org.json.JSONObject(json)
+        fun opt(k: String) = if (o.isNull(k)) null else o.getString(k).lowercase()
+        if (o.optString("type") != "message" || opt("event_id") != eventId.lowercase()) return null
+        val sender = opt("sender_id")!!
+        val recipient = opt("recipient_id")
+        if (recipient != null && recipient != me.id.lowercase() && sender != me.id.lowercase()) return null
+        return receive(
+            ChatMessage(
+                id = opt("message_id")!!,
+                eventId = eventId,
+                senderId = sender,
+                channelId = opt("channel_id"),
+                recipientId = recipient,
+                body = org.json.JSONObject(o.getString("payload")).getString("body"),
+                priority = Priority.fromWire(o.getString("priority")),
+                createdAt = java.time.Instant.parse(o.getString("created_at")),
+                expiresAt = java.time.Instant.parse(o.getString("expires_at")),
+                deliveryState = DeliveryState.DELIVERED,
+                hubPersisted = true,
+            ),
+        )
+    }
+
     /** Aplicat la ACK de la destinație (M1-08). Tranzițiile înapoi sunt ignorate. */
     suspend fun markState(messageId: String, state: DeliveryState): Boolean = transition(messageId, state)
 
@@ -107,20 +133,8 @@ class ChatRepository(
     /** Păstrare: șterge mesajele încheiate mai vechi de RETENTION. Mesajele în așteptare nu se șterg. */
     suspend fun applyRetention(): Int = dao.deleteFinishedBefore(eventId, clock.instant().minus(RETENTION))
 
-    private suspend fun attempt(messages: List<ChatMessage>) {
-        val claimed = inFlightLock.withLock { messages.filter { inFlight.add(it.id) } }
-        if (claimed.isEmpty()) return
-        try {
-            val outcomes = runCatching { transport.sendBatch(claimed) }.getOrElse { e ->
-                claimed.associate { it.id to SendOutcome.Retry("transport_error: ${e.message ?: e::class.simpleName}") }
-            }
-            for (message in claimed) {
-                apply(message, outcomes[message.id] ?: SendOutcome.Retry("no_result"))
-            }
-        } finally {
-            inFlightLock.withLock { claimed.forEach { inFlight.remove(it.id) } }
-        }
-    }
+    private suspend fun attempt(messages: List<ChatMessage>) =
+        outbox.send(messages, id = { it.id }, envelope = { Envelope.forChatMessage(it, keyId = "") }, onOutcome = ::apply)
 
     private suspend fun apply(message: ChatMessage, outcome: SendOutcome) {
         when (outcome) {

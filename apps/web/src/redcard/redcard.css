@@ -1,0 +1,35 @@
+.rc main { align-content: start; }
+.rc .em-note { display: grid; gap: 8px; }
+.rc-field { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--label-2); }
+.rc-field input, .rc-field select { min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--edge-2); background: var(--surface-2); color: var(--label); font: 600 16px var(--ui); }
+.rc-error { padding: 10px 14px; border-radius: 12px; border: 2px solid var(--red); font-weight: 700; }
+.rc-stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rc-stages button { position: relative; min-height: 52px; border-radius: 999px; border: 1px solid var(--edge-2); background: var(--surface-2); font: 400 20px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.rc-stages button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #000; }
+.rc-stages i { position: absolute; top: 2px; right: 8px; width: 14px; height: 14px; border-radius: 50%; background: var(--red); border: 2px solid #000; }
+.hold.rc-raise { padding-block: 44px; }
+.rc-hint { font-size: 13px; color: var(--label-2); }
+.rc-card { display: grid; gap: 10px; padding: 16px; border-radius: 14px; background: var(--surface); border: 2px solid var(--red); }
+.rc-card.is-stood_down { border-color: var(--edge-2); }
+.rc-card h2 { font: 400 28px/1 var(--display); text-transform: uppercase; }
+.rc-card h3 { font-size: 13px; color: var(--label-2); margin-top: 6px; }
+.rc-count b { font: 400 56px/1 var(--display); margin-right: 8px; }
+.rc-card ul { display: grid; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.rc-card li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.rc-card li span { flex: 1; }
+.rc-card li.is-in { color: var(--green); }
+.rc-card li em { font-style: normal; color: var(--gold); font-weight: 700; }
+.rc-card time { font-family: var(--mono); font-size: 13px; }
+.rc-vote { min-height: 64px; border-radius: 999px; background: var(--red); color: #000; font: 400 24px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.rc-card summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.rc-card form { display: grid; gap: 8px; }
+
+/* the alarm: static colour, no flashing */
+.rc-alarm[open] { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; background: var(--red); color: #000; }
+.rc-alarm.is-stood_down { background: var(--gold); }
+.rc-alarm > b { font: 400 clamp(56px, 16vw, 140px)/.95 var(--display); text-transform: uppercase; }
+.rc-alarm strong { font: 400 34px/1.1 var(--display); text-transform: uppercase; }
+.rc-alarm p { font-size: 18px; font-weight: 700; max-width: 34ch; }
+.rc-alarm time { font: 700 20px var(--mono); }
+.rc-alarm button { margin-top: 12px; min-height: 72px; width: min(360px, 100%); border-radius: 999px; background: #000; color: #fff; font: 400 28px/1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.rc-alarm button:focus-visible { box-shadow: 0 0 0 3px var(--red), 0 0 0 6px #000; }

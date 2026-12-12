@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Flame, HeartPulse, QrCode, ShieldAlert, Siren, Users, Wifi, WifiOff, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthGate'
 import { zoneById } from '../data/venue'
@@ -8,11 +8,11 @@ import type { Category } from '../types'
 import { isExpired, makeReport, statusOf, type Outbox } from './outbox'
 import { Scanner } from './Scanner'
 import { loadLastZone, saveLastZone } from './zone'
+import { HoldButton } from '../ui/HoldButton'
 import './emergency.css'
 
 const QUICK: [Category, string, typeof Flame][] = [['medical', 'Medical', HeartPulse], ['security', 'Security', ShieldAlert], ['fire_safety', 'Fire', Flame], ['crowd', 'Crowd', Users]]
 const NAME: Partial<Record<Category, string>> = { ...Object.fromEntries(QUICK.map(([k, n]) => [k, n])), other: 'SOS' }
-const HOLD_MS = 2000
 const age = (ms: number) => (ms < 60_000 ? `${Math.max(0, Math.floor(ms / 1000))} seconds ago` : ms < 3600_000 ? `${Math.floor(ms / 60_000)} min ago` : `${Math.floor(ms / 3600_000)} h ago`)
 
 export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => void }) {
@@ -21,12 +21,10 @@ export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => 
   const [reported, setReported] = useState(false)
   const [zone, setZone] = useState(loadLastZone)
   const [scanning, setScanning] = useState(false)
-  const [holding, setHolding] = useState(false)
   const [now, setNow] = useState(Date.now)
-  const timer = useRef(0)
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 500)
-    return () => { clearInterval(t); clearTimeout(timer.current) }
+    return () => clearInterval(t)
   }, [])
 
   const send = (kind: Category | 'sos') => {
@@ -34,13 +32,6 @@ export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => 
     outbox.add(makeReport(kind, zone, profile.id, Date.now()))
     setNow(Date.now())
   }
-  const press = () => {
-    if (holding) return
-    setHolding(true)
-    timer.current = window.setTimeout(() => { setHolding(false); send('sos') }, HOLD_MS)
-  }
-  const release = () => { clearTimeout(timer.current); setHolding(false) }
-
   const online = s.network === 'hub_online'
   const last = outbox.items.at(-1)
   const status = last && (isExpired(last, now) && last.state === 'waiting' ? 'Expired' : statusOf(last, s.incidents))
@@ -69,13 +60,9 @@ export function Emergency({ outbox, onClose }: { outbox: Outbox; onClose: () => 
             </div>
           )}
 
-          <button type="button" className={`em-sos${holding ? ' is-holding' : ''}`}
-            onPointerDown={press} onPointerUp={release} onPointerLeave={release} onPointerCancel={release} onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={(e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); press() } }} onKeyUp={release} onBlur={release}
-            // a screen reader activates without press and release: ask instead of holding
-            onClick={(e) => { if (e.detail === 0 && !holding && window.confirm('Send SOS now?')) send('sos') }}>
-            <Siren size={36} /><b>SOS</b><small>{holding ? 'Keep holding…' : 'Hold for 2 seconds'}</small>
-          </button>
+          <HoldButton className="em-sos" ask="Send SOS now?" hint="Hold for 2 seconds" onHeld={() => send('sos')}>
+            <Siren size={36} /><b>SOS</b>
+          </HoldButton>
 
           <div className="em-quick">
             {QUICK.map(([k, label, Icon]) => <button key={k} type="button" onClick={() => send(k)}><Icon size={28} />{label}</button>)}

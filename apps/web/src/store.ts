@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
-import type { Category, CrowdForecast, Incident, IncidentStatus, Message, Priority, Role, Staff, TimelineEntry } from './types'
+import * as red from './redcard/model'
+import type { RedCard, Category, CrowdForecast, Incident, IncidentStatus, Message, Priority, Role, Staff, TimelineEntry } from './types'
 import { CHANNEL_FOR, CHATTER, keyOf, ME, message, seedMessages } from './data/chat'
 import { seed } from './data/seed'
 import { EVENT_ID, toLatLon, toXZ, zoneById, ZONES } from './data/venue'
@@ -32,6 +33,8 @@ export interface State {
   messages: Message[]
   readAt: Record<string, number> // conversation key → last time the supervisor looked at it
   chatted: number
+  redCards: RedCard[]
+  redAs: string // simulation only: whose phone this screen is playing for the red card
   live: boolean // backed by the SENTRA backend (live.ts); the simulation is off
   pinning?: boolean // the next map click places the report pin
   pin?: [number, number] | null // ground point picked on the map for a new report
@@ -45,19 +48,22 @@ export const locationOf = (zoneId: string | null, at: ReportAt | undefined, obse
   zone_id: zoneId, coordinates: at ? toLatLon(at.x, at.z) : null, observed_at: observedAt, accuracy_m: at?.accuracy ?? null, source: at?.source ?? 'manual',
 })
 
-export function initialState(now = Date.now(), live = false): State {
+/** `name`: the signed-in account, shown as the author of its messages instead of the demo supervisor */
+export function initialState(now = Date.now(), live = false, name?: string): State {
   if (live) return {
     now, staff: [], incidents: [], analyses: [], crowd: [], timeline: [], selectedIncident: null, selectedZone: null, acked: [],
     categories: [], priorities: [], layers: ['staff', 'incidents'], network: 'stale', lastSync: now, simRunning: false, error: null,
-    spawned: 0, messages: [], readAt: {}, chatted: 0, live,
+    spawned: 0, messages: [], readAt: {}, chatted: 0, redCards: [], redAs: '', live,
   }
   const s = seed(now)
   return {
     now, ...s,
+    staff: name ? s.staff.map((p) => (p.id === ME ? { ...p, display_name: `${name} · Sup` } : p)) : s.staff,
     selectedIncident: s.incidents[0].id, selectedZone: null, acked: [],
     categories: [], priorities: [], layers: ['staff', 'incidents'],
     network: 'hub_online', lastSync: now, simRunning: true, error: null, spawned: 0,
-    messages: seedMessages(now), chatted: 0,
+    messages: seedMessages(now), chatted: 0, redCards: [],
+    redAs: s.staff.find((p) => p.roles.includes('commander'))!.id,
     readAt: Object.fromEntries(seedMessages(now).map((m) => [keyOf(m), now - 5 * 60_000])), // older chatter counts as read
     live,
   }
@@ -80,9 +86,14 @@ export type Action =
   | { type: 'tick'; now: number; rand: number }
   | { type: 'send_message'; to: { channel: string } | { recipient: string }; body: string; priority: Priority; onStored?: () => void }
   | { type: 'read'; key: string }
+  | { type: 'red_as'; staffId: string }
+  | { type: 'red_raise'; id: string; zoneId: string; reason: string; at: number }
+  | { type: 'red_receipt'; cardId: string; at: number }
+  | { type: 'red_vote'; cardId: string; at: number }
+  | { type: 'red_stand_down'; cardId: string; reason: string; at: number }
   // live mode (live.ts): server state in, server errors out
-  | { type: 'sync'; incidents: Incident[]; staff: Staff[]; crowd: CrowdForecast[]; messages: Message[] }
-  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses']; crowd?: CrowdForecast[] }
+  | { type: 'sync'; incidents: Incident[]; staff: Staff[]; crowd: CrowdForecast[]; messages: Message[]; redCards?: RedCard[] }
+  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses']; crowd?: CrowdForecast[]; redCards?: RedCard[] }
   | { type: 'timeline'; incidentId: string; entries: TimelineEntry[] }
   | { type: 'fail'; error: string }
 
@@ -159,6 +170,11 @@ export function reducer(s: State, a: Action): State {
     case 'toggle_priority': return { ...s, priorities: toggle(s.priorities, a.value) }
     case 'toggle_layer': return { ...s, layers: toggle(s.layers, a.value) }
     case 'clear_error': return { ...s, error: null }
+    case 'red_as': return { ...s, redAs: a.staffId }
+    case 'red_raise': case 'red_receipt': case 'red_vote': case 'red_stand_down': {
+      const me = s.staff.find((p) => p.id === s.redAs)
+      return me ? { ...s, redCards: red.apply(s.redCards, a, me, s.staff, EVENT_ID), error: null } : s
+    }
     case 'toggle_sim': return { ...s, simRunning: !s.simRunning }
     case 'set_network': return { ...s, network: a.value, lastSync: a.value === 'hub_online' ? s.now : s.lastSync }
     case 'ack_alert': {
@@ -217,7 +233,7 @@ export function reducer(s: State, a: Action): State {
       for (const m of a.messages) readAt[keyOf(m)] ??= now // history counts as read on first load
       // no auto-select: on phones a new selection pulls the incident sheet up
       const sel = a.incidents.some((i) => i.id === s.selectedIncident) ? s.selectedIncident : null
-      return { ...s, incidents: a.incidents, staff: a.staff, crowd: a.crowd, messages: sortByTime(a.messages), readAt, selectedIncident: sel, network: 'hub_online', lastSync: now, error: null }
+      return { ...s, incidents: a.incidents, staff: a.staff, crowd: a.crowd, messages: sortByTime(a.messages), readAt, selectedIncident: sel, redCards: a.redCards ?? s.redCards, network: 'hub_online', lastSync: now, error: null }
     }
     case 'upsert': return {
       ...s,
@@ -225,6 +241,7 @@ export function reducer(s: State, a: Action): State {
       staff: a.staff ? merge(s.staff, a.staff) : s.staff,
       messages: a.messages ? sortByTime(merge(s.messages, a.messages)) : s.messages,
       analyses: a.analyses ? merge(s.analyses, a.analyses) : s.analyses,
+      redCards: a.redCards ? red.mergeCards(s.redCards, a.redCards) : s.redCards,
       crowd: a.crowd ?? s.crowd, // whole set: forecasts have no id
       lastSync: Date.now(),
     }

@@ -3,6 +3,7 @@ package app.sentra.mobile.ui
 import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.model.DeliveryState
 import app.sentra.mobile.data.model.Priority
+import app.sentra.mobile.data.model.Report
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -36,6 +37,20 @@ fun ChatMessage.statusLabel(now: Instant): String {
         state == DeliveryState.FAILED && lastError != null -> "Eșuat ($lastError)"
         else -> state.label()
     }
+}
+
+/**
+ * Starea unui raport/SOS, spusă cinstit: un SOS salvat doar pe telefon nu apare niciodată ca primit de dispecerat.
+ */
+fun Report.statusLabel(now: Instant): String = when (effectiveState(now)) {
+    DeliveryState.QUEUED ->
+        if (attempts > 0) "Salvat pe telefon · netrimis încă (reîncercare ${nextAttemptAt.shortLocal(now)})"
+        else "Salvat pe telefon · se trimite…"
+    DeliveryState.RELAYED ->
+        if (hubPersisted) "Primit de dispecerat (hub)" else "Predat gateway-ului · încă nu e la dispecerat"
+    DeliveryState.FAILED -> "Respins de hub" + (lastError?.let { ": $it" } ?: "")
+    DeliveryState.EXPIRED -> "Expirat înainte de trimitere"
+    DeliveryState.DELIVERED, DeliveryState.READ -> "Primit de dispecerat (hub)"
 }
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")

@@ -13,13 +13,15 @@ import { API, useLive } from './live'
 import { Emergency } from './emergency/Emergency'
 import { useOutbox } from './emergency/outbox'
 import { ZoneCodes } from './emergency/ZoneCodes'
+import { RedCardScreen } from './redcard/RedCard'
+import { RedAlarm } from './redcard/Alarm'
 import { Rail, type AdminTab, type Place } from './ui/Rail'
 
 export type View = 'map' | 'chat' | 'admin' | 'nfc' | 'transmit'
 
 export default function App() {
   const { profile, guest } = useAuth()
-  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API && !guest), selectedIncident: null }))
+  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API && !guest, guest ? undefined : profile.display_name), selectedIncident: null }))
   const d = useLive(s, local, !guest, profile.id) // a guest never talks to the hub: they work in the simulation, in this browser only
   const [sheet, setSheet] = useState(false) // phones: incident sheet pulled up
   const [view, setView] = useState<View>('map')
@@ -79,8 +81,8 @@ export default function App() {
     <Store.Provider value={{ s, d }}>
       <div className={`app net-${s.network} view-${view}`}>
         <TopBar view={view} onView={setView} />
-        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} />
-        <main className="stage"><VenueMap active={view === 'map' && !emergency} /><Chat active={view === 'chat'} />{(admin || guest) && <Admin active={view === 'admin'} tab={adminTab} onTab={setAdminTab} onShowOnMap={() => setView('map')} />}{!guest && <><Wristbands active={view === 'nfc'} /><TransmissionPanel active={view === 'transmit'} /></>}</main>
+        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} redOpen={s.redCards.some((c) => c.status === 'raised')} />
+        <main className="stage"><VenueMap active={view === 'map' && !emergency && hash !== '#red-card'} /><Chat active={view === 'chat'} />{(admin || guest) && <Admin active={view === 'admin'} tab={adminTab} onTab={setAdminTab} onShowOnMap={() => setView('map')} />}{!guest && <><Wristbands active={view === 'nfc'} /><TransmissionPanel active={view === 'transmit'} /></>}</main>
         <aside ref={panel} className={`panel${sheet ? ' is-up' : ''}${s.selectedIncident ? ' has-sel' : ''}`} aria-label="Incidents">
           <button className="sheet-handle" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
             onClick={() => { if (!dragged.current) setSheet((v) => !v); dragged.current = false }} aria-expanded={sheet}>
@@ -93,6 +95,8 @@ export default function App() {
           <Detail key={s.selectedIncident ?? 'none'} />
         </aside>
         {emergency && <Emergency outbox={outbox} onClose={() => { location.hash = '' }} />}
+        {hash === '#red-card' && <RedCardScreen onClose={() => { location.hash = '' }} />}
+        <RedAlarm />
         {hash === '#zone-codes' && <ZoneCodes onClose={() => { location.hash = 'emergency' }} />}
       </div>
     </Store.Provider>
