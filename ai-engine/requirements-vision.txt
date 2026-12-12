@@ -1,0 +1,9 @@
+# Optional offline person counting (sentra_ai/vision); the service does not need these.
+# The model file is not installed by pip; see the README for download and verification.
+-r requirements.txt
+onnxruntime==1.32.0
+Pillow==13.0.0
+# Installed with onnxruntime; pinned to the versions this was run with.
+flatbuffers==25.12.19
+protobuf==7.37.0
+packaging==26.4
