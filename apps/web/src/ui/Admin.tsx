@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin } from 'lucide-react'
+import { MapPin, Upload } from 'lucide-react'
 import { isOpen, PRIORITY_RANK, unread, useStore } from '../store'
 import { SERVERS } from '../data/chat'
 import { zoneById } from '../data/venue'
@@ -7,11 +7,15 @@ import { CATEGORY_LABEL, PRIORITY_COLOR, ROLE_COLOR, ROLE_LABEL, STAFF_COLOR, ST
 import type { Category, Incident, Priority } from '../types'
 import { ago } from './Chrome'
 import { Avatar, SERVER_ICON as ICON } from './Chat'
+import { Insights } from './Insights'
+import { API, call } from '../live'
+import { EVENT_ID } from '../data/venue'
+import type { Staff } from '../types'
 
 type Show = 'open' | 'closed' | 'all'
 
 export function Admin({ active, onShowOnMap }: { active: boolean; onShowOnMap: () => void }) {
-  const [tab, setTab] = useState<'incidents' | 'people'>('incidents')
+  const [tab, setTab] = useState<'incidents' | 'people' | 'insights'>('incidents')
   return (
     <section className="admin" aria-label="Admin" hidden={!active}>
       <header className="admin-head">
@@ -19,9 +23,10 @@ export function Admin({ active, onShowOnMap }: { active: boolean; onShowOnMap: (
         <div className="views" role="tablist" aria-label="Admin section">
           <button role="tab" aria-selected={tab === 'incidents'} onClick={() => setTab('incidents')}>Incidents</button>
           <button role="tab" aria-selected={tab === 'people'} onClick={() => setTab('people')}>People &amp; servers</button>
+          <button role="tab" aria-selected={tab === 'insights'} onClick={() => setTab('insights')}>Insights</button>
         </div>
       </header>
-      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : <People />}
+      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : <Insights />}
     </section>
   )
 }
@@ -98,6 +103,7 @@ function People() {
         ) })}
       </ul>
       <h2>Members <span className="count">{s.staff.length} people</span></h2>
+      {API && <StaffImport />}
       <div className="table-wrap">
         <table className="admin-table">
           <thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Zone</th><th>Last position</th><th>Qualifications</th><th>Servers</th></tr></thead>
@@ -117,5 +123,38 @@ function People() {
         </table>
       </div>
     </div>
+  )
+}
+
+interface ImportReport { imported: number; updated: number; errors: { line: number; message: string }[] }
+
+/** M4-21: add or update staff from a CSV; an email links the person's Supabase account at their first sign-in. */
+function StaffImport() {
+  const { d } = useStore()
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState<ImportReport | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const run = async () => {
+    if (!file) return
+    setBusy(true); setErr(null); setRes(null)
+    try {
+      setRes(await call<ImportReport>(`/api/staff/import?event_id=${EVENT_ID}`, await file.text(), 'text/csv'))
+      d({ type: 'upsert', staff: await call<Staff[]>(`/api/staff?event_id=${EVENT_ID}`) })
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <form className="staff-import" onSubmit={(e) => { e.preventDefault(); void run() }}>
+      <label className="field">Import staff from CSV
+        <input type="file" accept=".csv,text/csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setRes(null) }} />
+      </label>
+      <button className="btn" disabled={!file || busy}><Upload size={14} />{busy ? 'Importing…' : 'Import'}</button>
+      <p className="hint">First line: <code>display_name,email,roles,qualifications,department,status</code>. Lists inside a cell use <code>;</code>. The email links the person's account the first time they sign in, which gives them access to this event.</p>
+      {err && <p className="error" role="alert">{err}</p>}
+      {res && <div role="status">
+        <p><b>{res.imported}</b> added, <b>{res.updated}</b> updated{res.errors.length ? `, ${res.errors.length} line${res.errors.length > 1 ? 's' : ''} skipped:` : '.'}</p>
+        {res.errors.length > 0 && <ul className="notes">{res.errors.map((x) => <li key={x.line}>Line {x.line}: {x.message}</li>)}</ul>}
+      </div>}
+    </form>
   )
 }

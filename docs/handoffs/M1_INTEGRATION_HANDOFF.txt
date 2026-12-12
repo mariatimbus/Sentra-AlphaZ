@@ -1,0 +1,267 @@
+SENTRA — M1 Implementation and Integration Handoff
+===================================================
+
+Audience : the M1 developer and their coding agent.
+From     : M3 (AI & ML Engineering), as a collaborative handoff.
+Status   : implementation guide. It is NOT approval of any unresolved
+           cross-module architectural decision (see section 9).
+
+
+0. READ THIS FIRST
+------------------
+The Android application already built by M1 is a solid base: native Kotlin,
+Jetpack Compose, Room persistence, channel and direct chat, a local pending
+queue, and persistence before transport. PRESERVE AND EXTEND IT. Do not rewrite
+it. This document lists what the I1-B2 audit found still missing and proposes
+an order of work so you can continue independently while M3 prepares the
+cross-module integration architecture (I1-C).
+
+Nothing here depends on Qwen, Ollama or any advanced AI integration. Do not wait
+for them. Manual reporting and SOS must work with M3 stopped.
+
+
+1. EVIDENCE AND ITS LIMITS
+--------------------------
+Audited M1/M2/M4 commit (I1-B2) : f74f6b2b9585983b66f03d77e9106e4d6579b66d
+Verified M3 release             : ca40eaf827f122560ab7145f00d2d950397a5649
+Remote main when this was written: bf4a071ba2599ade96741503a95044b4c7bbaea8
+  (a descendant of the audited commit; the Git history shows M1 stage-2 work
+  was merged after the audit, see section 2.)
+
+Audited state (f74f6b2): NoPathTransport stub, no BLE transport, no multi-hop
+relay, no authenticated mobile identity, no gateway forwarding, no mobile
+incident reporting, no SOS.
+
+Limits of this document:
+ - The finding register (section 4) reproduces the I1-B2 findings as handed to
+   M3. The full audit report text was not available to the author when this
+   file was written; check wording and detail against the original report.
+ - The "current main" observations in section 2 come from reading source on
+   main bf4a071 only. Nothing was built, run or tested.
+ - Unpublished or unmerged M1 work may exist on other branches or machines. If
+   yours already covers an item, say so in your report. Do not redo it.
+ - No Android build, JVM test run or physical-device result is claimed.
+
+
+2. WHAT HAS CHANGED SINCE THE AUDIT (main bf4a071) - DO NOT TREAT AS OPEN
+-------------------------------------------------------------------------
+Commit e96b271 "feat(mobile): stage 2 - send signed envelopes from phone to hub
+over Wi-Fi" is on main. By source reading it adds, under
+apps/mobile/app/src/main/java/app/sentra/mobile/data/gateway/ :
+ - Envelope.kt          envelope build, canonical string, JSON, batch JSON.
+ - EnvelopeSigner.kt    HMAC-SHA256, base64url without padding.
+ - GatewaySettings.kt   configurable hub URL, key_id, staff identity; the HMAC
+                        key is imported into Android Keystore.
+ - HttpGatewayTransport.kt  POST {hubUrl}/api/gateway/envelopes, health check,
+                        per-envelope result read for the single sent envelope.
+Also: a Settings screen, DemoData aligned with the backend demo seed (staff IDs
+...0301-...0316, channel IDs ...0401-...0408), a periodic outbox flush every
+15 s in SentraApp, and a cleartext-HTTP network security config for the
+prototype LAN hub.
+
+Therefore the following are PARTIALLY addressed on main, not "missing":
+ - Android-to-hub HTTP client and configurable LAN hub address.
+ - HMAC signing of envelopes and Keystore storage of the key.
+ - Periodic retry of queued messages.
+Still observable on main (verify on your latest code before acting):
+ - No Bluetooth permissions or BLE code anywhere in apps/mobile.
+ - The transport sends ONE envelope per request and reads only results[0].
+ - "accepted" and "duplicate" both map to DeliveryState RELAYED; "rejected"
+   maps to FAILED; any non-2xx HTTP answer and any IO error map to NO_PATH
+   (the message stays queued and is retried).
+ - Identity is still chosen from a built-in demo list in Settings.
+ - The hub does not yet bind a key to a sender (shared/protocols/gateway.md:
+   "any valid device key may relay for any sender").
+ - Cleartext HTTP is permitted for the whole app.
+ - No incident reporting and no SOS in the mobile sources.
+
+
+3. SCOPE AND SEPARATION OF OWNERSHIP
+------------------------------------
+M1-owned (you can fix alone): BLE transport, relay logic, Room outbox, retry,
+mobile UI, local identity storage, mobile incident and SOS screens.
+Shared M1/M2 (agree before changing): gateway protocol and result semantics,
+identity provisioning and key-to-sender binding, delivery-state vocabulary,
+incident and SOS wire format, expiry rules, any change to shared/ contracts.
+Do not modify M2, M3, M4 or shared contracts without agreement.
+
+
+4. FINDING REGISTER (preserved from I1-B2)
+-------------------------------------------
+ID     | Severity   | Finding                                   | Owner
+-------+------------+-------------------------------------------+--------------
+B2-01  | BLOCKER    | Missing real transport (no BLE)           | M1
+B2-02  | BLOCKER    | Missing authenticated identity + gateway  | M1 + M2 shared
+B2-03  | BLOCKER    | Missing mobile incident reporting and SOS | M1 (+M2 format)
+B2-04  | HIGH       | Incomplete outbox recovery and retry      | M1
+B2-05  | HIGH       | Incomplete dedup and ACK validation       | M1
+B2-06  | MEDIUM     | Gateway batch limits, missing outcomes    | M1 + M2 shared
+B2-07  | MEDIUM     | Expiry and retention                      | M1 (+M2 rules)
+B2-08  | UNVERIFIED | Build and physical-device behavior        | M1
+Related: B1-02 (gateway identity), covered with B2-02 in M1-H3.
+Status on main bf4a071 (to re-check): B2-01 open. B2-02 and B2-06 partly
+advanced (section 2). B2-03 open. B2-04 partly advanced (periodic flush).
+B2-05, B2-07, B2-08 not assessed here.
+
+
+5. WORK PACKAGES
+----------------
+
+M1-H1  Real BLE communication                              (B2-01)
+  Goal: replace the NoPathTransport stub with a real, bounded BLE transport
+  behind the existing MessageTransport interface.
+  Tasks:
+   1. Runtime Bluetooth permissions (version-appropriate), with denial and
+      later recovery handled in the UI.
+   2. Advertising and discovery with a SENTRA-specific service identifier.
+   3. Peer communication with appropriate Android Bluetooth LE APIs.
+   4. Message serialization, bounded fragmentation and reassembly (explicit
+      maximum message size and maximum concurrent reassemblies).
+   5. Connection loss and recovery.
+   6. Authenticated reception: drop messages that fail authentication.
+   7. Direct device-to-device delivery FIRST.
+   8. Afterwards multi-hop relay: hop limit, deduplication, loop prevention.
+      Preserve the original message_id through every hop. Reuse the existing
+      envelope fields (hop_limit is not covered by the MAC, see gateway.md).
+  Expected outcome: two phones exchange a persisted message over BLE with no
+  internet and no LAN; then three phones where the middle one is necessary.
+  Do not claim hardware acceptance until tested on physical Android devices.
+
+M1-H2  Persistent outbox and recovery                (B2-04, B2-05, B2-07)
+  Preserve the existing Room architecture.
+  Tasks:
+   - Scope pending work by event AND sender.
+   - Keep the message ID stable across retries.
+   - Bounded retry with backoff (the current fixed 15 s loop has no backoff).
+   - Prevent concurrent duplicate sends of the same message.
+   - Recover pending work after process restart.
+   - Detect a conflicting payload under an already-used ID.
+   - Validate monotonic delivery-state transitions (no regression, no revival
+     of EXPIRED or FAILED without an explicit rule).
+   - Define expiry, retention and storage limits.
+   - Never lose a pending original silently.
+  Keep four facts distinct in state and UI: LOCAL ACCEPTANCE (persisted on this
+  phone), RELAY ACCEPTANCE (handed to a neighbour or hub), RECIPIENT DELIVERY
+  (destination ACK) and HUB PERSISTENCE (hub answered accepted or duplicate).
+  Today RELAYED is used for hub answers; decide with M2 whether a distinct
+  state is needed.
+
+M1-H3  Mobile identity and gateway               (B2-02, B1-02, B2-06 mobile)
+  Tasks:
+   - Replace hard-coded demo identities in live mode with approved,
+     provisioned identities. Keep demo identities for demo mode only.
+   - Bind device, sender and event identity.
+   - Keep the origin identity attributable across relay.
+   - Secure credential storage (extend the existing Keystore use).
+   - Keep the HTTP gateway client already on main; extend it.
+   - Use the existing M2 endpoint POST /api/gateway/envelopes. Read
+     shared/protocols/gateway.md and the actual M2 handler first.
+   - Support configurable LAN hub addresses (already present).
+   - Per-envelope receipt reconciliation: match results to envelopes by
+     message_id, not by array position; batch up to the documented limit.
+   - Handle duplicate, rejected, missing and retryable outcomes explicitly.
+     Distinguish a permanent rejection (do not retry) from a transient failure
+     (retry), including non-2xx HTTP answers.
+   - Keep the pending record until a durable outcome exists.
+   - Replace cleartext-for-the-whole-app with the narrowest approach the team
+     accepts for the LAN hub.
+  Coordination required with M2: gateway identity, origin authentication,
+  credential validity and signature semantics, key-to-sender binding.
+  Do NOT invent an incompatible gateway protocol. Do NOT weaken authentication.
+  Do NOT embed production secrets in source, resources or git.
+
+M1-H4  Manual incident reporting and SOS                       (B2-03)
+  Tasks:
+   - Mobile incident reporting screen.
+   - Dedicated SOS action, reachable in a few taps.
+   - Persist locally BEFORE any transmission; allow creation while offline.
+   - Stable IDs across retry and relay.
+   - Forward through any authorized transport when available.
+   - Show truthful states: pending, delivered, rejected, expired.
+   - Manual reporting and SOS are independent of M3 and of any LLM.
+  A locally queued SOS must never be shown as a hub-received incident.
+  Coordinate with the team: wire format for incidents and SOS, delayed-delivery
+  semantics and SOS expiry.
+
+M1-H5  Remaining staff workflows
+  Identify which of these are still missing on your latest code, then build:
+   - Staff availability; staff location.
+   - Incident assignment receipt.
+   - Human acknowledgement; decline with a reason.
+   - Reconnection and state reconciliation.
+   - Operational notifications.
+   - Session restoration and authorized offline identity.
+  A technical delivery ACK is NOT a human incident acknowledgement. Keep them
+  separate in data and UI. Backend-dependent changes go through M2.
+
+M1-H6  Verification and physical acceptance                    (B2-08)
+  Required evidence:
+   - Successful Android build.
+   - JVM regression tests.
+   - Room persistence and restart tests.
+   - Bluetooth permission denial and recovery.
+   - Two-device direct BLE communication.
+   - Three-device multi-hop, with evidence the intermediate relay is necessary.
+   - Communication without internet. BLE communication without LAN.
+   - Recovery when no peer is initially available.
+   - Duplicate and expiry handling.
+   - Gateway forwarding and reconnect.
+   - Manual incident reporting with M3 stopped. SOS with M3 stopped.
+   - Authorized and unauthorized sender tests.
+   - Consistent message and incident IDs across mobile, backend and Command
+     Center.
+  A simulated transport is not physical BLE evidence. Keep simulated and real
+  transport separate in code and in reports.
+
+
+6. DEPENDENCIES, EXPECTED OUTCOMES, ACCEPTANCE TESTS
+----------------------------------------------------
+H1: depends on nothing external. Acceptance: two-device then three-device BLE
+    delivery with the original message_id preserved, on physical phones.
+H2: depends on H1 only for relay-state semantics. Acceptance: kill and restart
+    the app with pending messages; all are retried, none lost, none duplicated.
+H3: depends on M2 decisions (identity, key binding, result semantics).
+    Acceptance: unauthorized sender rejected; each envelope outcome handled.
+H4: depends on H2 and on the agreed incident/SOS format. Acceptance: SOS
+    created offline, delivered later, shown truthfully at every step, M3 off.
+H5: depends on M2 for backend-dependent items.
+H6: closes the loop; no package is "done" without its physical evidence.
+
+
+7. INSTRUCTIONS FOR THE RECEIVING CODING AGENT
+----------------------------------------------
+ 1. Inspect the latest M1 implementation (all branches you have) before
+    changing anything.
+ 2. Identify which findings are still applicable; report those already fixed.
+ 3. Preserve existing working functionality.
+ 4. Implement M1-owned corrections incrementally, one package at a time.
+ 5. Run the relevant tests after each package.
+ 6. Coordinate shared protocol and backend-dependent decisions with the team.
+ 7. Do not modify M2, M3, M4 or shared contracts without agreement.
+ 8. Keep simulated and real transport separate.
+ 9. Return a detailed implementation report with actual evidence (commands,
+    outputs, device models, Android versions).
+10. List remaining blockers and unverified hardware behavior.
+Never commit secrets, keys or real participant data.
+
+
+8. RECOMMENDED EXECUTION ORDER
+------------------------------
+ 1. Direct BLE proof of concept (H1, direct only).
+ 2. Durable queue and authenticated receive (H2, H1 reception).
+ 3. Multi-hop relay (H1 second half).
+ 4. Approved identity and gateway integration (H3).
+ 5. Mobile reporting and SOS (H4).
+ 6. Remaining staff workflows (H5).
+ 7. Physical end-to-end acceptance (H6).
+You may implement and test locally while the team finalizes shared contracts
+during I1-C. Do not wait for Qwen, Ollama or advanced AI integration.
+
+
+9. OPEN DECISIONS (NOT RESOLVED BY THIS DOCUMENT)
+-------------------------------------------------
+ - Gateway key model: per-device key to sender binding, provisioning, rotation.
+ - Delivery-state vocabulary, including a distinct hub-persisted state.
+ - Incident and SOS wire format, delayed-delivery and SOS expiry.
+ - Transport security for the LAN hub (cleartext vs. alternatives).
+Raise these with M2/M3 before depending on any particular answer.
