@@ -5,7 +5,7 @@
   python3 sim.py monitor  [--hub URL]               live terminal view of what the hub holds
   python3 sim.py token                              print an admin token for apps/web/.env.local (VITE_DEV_TOKEN)
 """
-import argparse, base64, hashlib, hmac, json, os, random, sys, time, uuid
+import argparse, base64, hashlib, hmac, json, os, queue, random, sys, threading, time, uuid
 import urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -70,6 +70,30 @@ def envelope(key, sender, kind, payload, priority="normal", channel=None):
                  "payload": json.dumps(payload), "key_id": KEY_ID}, key)
 
 
+def hub_verifier(hub):
+    """Phones check that a downlink envelope really comes from the hub (ECDSA P-256 public key)."""
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+    except ImportError:
+        return None
+    pem = http(hub, "GET", "/api/gateway/hub-key")["public_key_pem"]
+    pub = serialization.load_pem_public_key(pem.encode())
+
+    def verify(env):
+        canon = "\n".join(str(x) for x in [env["protocol_version"], env["message_id"], env["event_id"], env["sender_id"],
+                                           env["recipient_id"] or "", env["channel_id"] or "", env["type"], env["priority"],
+                                           env["created_at"], env["expires_at"], env["payload"]])
+        tag = env["authentication_tag"]
+        try:
+            pub.verify(base64.urlsafe_b64decode(tag + "=" * (-len(tag) % 4)), canon.encode(), ec.ECDSA(hashes.SHA256()))
+            return True
+        except (InvalidSignature, ValueError):
+            return False
+    return verify
+
+
 def run_pi(a):
     key = base64.b64decode(open(os.path.join(HERE, "gateway.key")).read().strip())
     tok = admin_token()
@@ -77,28 +101,39 @@ def run_pi(a):
     staff = http(a.hub, "GET", f"/api/staff?event_id={EVENT}", token=tok)
     zones, channels = ev["zones"], ev["channels"]
     names = {s["id"]: s["display_name"] for s in staff}
-    zname = {z["id"]: z["short"] for z in zones}
+    names["00000000-0000-0000-0000-000000000000"] = "HUB"
+    chname = {c["id"]: c["name"] for c in channels}
+    verify = hub_verifier(a.hub)
     print(f"{C['b']}Fake Raspberry Pi gateway 'raspberry-pi-1'{C['x']} -> {a.hub}")
-    print(f"{C['d']}event: {ev['name']} | {len(staff)} staff | {len(zones)} zones | {len(channels)} channels{C['x']}\n")
+    print(f"{C['d']}event: {ev['name']} | {len(staff)} staff | {len(zones)} zones | {len(channels)} channels | "
+          f"hub signatures {'checked' if verify else 'NOT checked (pip install cryptography)'}{C['x']}\n")
     sent_before = []
+    uplinked = set()                 # message ids this Pi already carried up (the hub echoes them back down)
+    answers = queue.Queue()          # what the fake phones say back, sent with the next uplink batch
+    pending = []                     # store-and-forward: unsent (envelope, label) pairs survive a hub outage
+    lock = threading.Lock()
+
+    def say(line):
+        with lock:
+            print(f"{datetime.now():%H:%M:%S}  {line}", flush=True)
 
     def make():
         s = random.choice(staff)["id"]
         r = random.random()
-        if r < 0.40:
+        if r < 0.45:
             z = random.choice(zones)
             loc = {"zone_id": z["id"], "coordinates": {"latitude": z["latitude"] + random.uniform(-3e-4, 3e-4),
                                                        "longitude": z["longitude"] + random.uniform(-3e-4, 3e-4)},
                    "observed_at": ts(datetime.now(timezone.utc)), "accuracy_m": random.choice([5, 10, 20]), "source": "gps"}
             return envelope(key, s, "location", {"location": loc}), f"location  {names[s]} -> {z['short']}"
-        if r < 0.55:
-            st = random.choice(["available", "busy", "available", "off_duty"])
+        if r < 0.62:
+            st = random.choice(["available", "available", "busy", "off_duty"])
             return envelope(key, s, "status", {"status": st}), f"status    {names[s]} -> {st}"
-        if r < 0.78:
-            ch = random.choice(channels)
+        if r < 0.88:
+            ch = random.choice([c for c in channels if c["name"] != "announcements"])  # admins only
             body = random.choice(CHAT)
             return envelope(key, s, "message", {"body": body}, channel=ch["id"]), f"message   {names[s]} in #{ch['name']}: {body}"
-        if r < 0.95:
+        if r < 0.97:
             cat, pr, desc = random.choice(REPORTS)
             z = random.choice(zones)
             loc = {"zone_id": z["id"], "coordinates": None, "observed_at": ts(datetime.now(timezone.utc)), "accuracy_m": None, "source": "manual"}
@@ -106,23 +141,78 @@ def run_pi(a):
                 f"{C['y']}REPORT    {names[s]} @ {z['short']}: [{pr}] {desc}{C['x']}"
         return envelope(key, s, "sos", {"description": "SOS button pressed"}, priority="critical"), f"{C['r']}{C['b']}SOS       {names[s]}{C['x']}"
 
+    # ---- fake phones: react to what the Pi broadcast over BLE
+    def phone_reacts(env):
+        p = json.loads(env["payload"])
+        to = env["recipient_id"]
+        if env["type"] == "message" and to:
+            time.sleep(random.uniform(0.5, 2.5))       # phone in range receives it and confirms
+            answers.put((envelope(key, to, "ack", {"message_id": env["message_id"]}), f"{C['m']}ACK       {names.get(to, '?')}'s phone got the message{C['x']}"))
+        elif env["type"] == "assignment":
+            time.sleep(random.uniform(2, 6))            # responder reads it and decides
+            ok = random.random() < 0.85
+            body = {"incident_id": p["incident_id"], "accepted": ok, "expected_version": p["version"]}
+            if not ok:
+                body["reason"] = "Too far away, already helping someone"
+            answers.put((envelope(key, to, "incident_ack", body, priority=env["priority"]),
+                         f"{C['m']}{'ACCEPTS' if ok else 'DECLINES'}   {names.get(to, '?')} {'accepts' if ok else 'declines'} the assignment{C['x']}"))
+
+    def downlink():
+        cursor_file = os.path.join(HERE, "pi-cursor.txt")
+        cursor = int(open(cursor_file).read()) if os.path.exists(cursor_file) else 0
+        while True:
+            t = int(time.time())
+            sig = b64url(hmac.new(key, f"GET\n/api/gateway/outbox\n{EVENT}\n{cursor}\n{t}".encode(), hashlib.sha256).digest())
+            req = urllib.request.Request(f"{a.hub}/api/gateway/outbox?event_id={EVENT}&after={cursor}&wait=25",
+                                         headers={"X-Gateway-Key-Id": KEY_ID, "X-Gateway-Timestamp": str(t), "X-Gateway-Signature": sig})
+            try:
+                with urllib.request.urlopen(req, timeout=35) as r:
+                    body = json.loads(r.read())
+            except (urllib.error.URLError, OSError) as ex:
+                say(f"{C['r']}downlink: hub unreachable ({ex}), retrying{C['x']}")
+                time.sleep(3)
+                continue
+            for entry in body["entries"]:
+                env = entry["envelope"]
+                if env["message_id"] in uplinked:
+                    continue                            # came from this Pi's own phones: already in this mesh
+                if verify and not verify(env):
+                    say(f"{C['r']}{C['b']}DROPPED   bad hub signature on {env['type']} {env['message_id']}{C['x']}")
+                    continue
+                p = json.loads(env["payload"])
+                to = names.get(env["recipient_id"], "") if env["recipient_id"] else f"#{chname.get(env['channel_id'], 'all')}"
+                what = {"message": lambda: f"{names.get(env['sender_id'], '?')}: {p.get('body')}",
+                        "assignment": lambda: f"ASSIGNED [{env['priority']}] {p.get('category')}: {p.get('description')}",
+                        "incident_update": lambda: f"incident now {p.get('status')}"}.get(env["type"], lambda: env["type"])()
+                say(f"{C['c']}{C['b']}BLE OUT{C['x']}{C['c']}   -> {to}: {what}{C['x']}")
+                threading.Thread(target=phone_reacts, args=(env,), daemon=True).start()
+            cursor = body["next_after"]
+            open(cursor_file, "w").write(str(cursor))   # survives a Pi restart
+
+    threading.Thread(target=downlink, daemon=True).start()
+
     while True:
-        batch, labels = [], []
-        for _ in range(random.randint(1, 3)):
+        batch = []
+        while not answers.empty():
+            batch.append(answers.get())
+        for _ in range(random.randint(1, 2)):
             e, label = make()
-            batch.append(e); labels.append(label); sent_before.append((e, label))
-        if sent_before and random.random() < 0.2:  # same message reached the Pi over a second BLE path
+            batch.append((e, label)); sent_before.append((e, label))
+        if sent_before and random.random() < 0.15:  # same message reached the Pi over a second BLE path
             e, label = random.choice(sent_before[-20:])
-            batch.append(e); labels.append(f"{C['d']}(again via 2nd path) {label}{C['x']}")
+            batch.append((e, f"{C['d']}(again via 2nd path) {label}{C['x']}"))
+        pending.extend(batch)
+        uplinked.update(e["message_id"] for e, _ in pending)  # before sending: the hub may echo it down at once
         try:
-            res = http(a.hub, "POST", "/api/gateway/envelopes", {"gateway_id": "raspberry-pi-1", "envelopes": batch})["results"]
-            for label, r in zip(labels, res):
+            res = http(a.hub, "POST", "/api/gateway/envelopes", {"gateway_id": "raspberry-pi-1", "envelopes": [e for e, _ in pending[:200]]})["results"]
+            for (e, label), r in zip(pending, res):
                 col = {"accepted": "g", "duplicate": "c"}.get(r["result"], "r")
                 why = f" ({r['reason']})" if r["reason"] else ""
-                print(f"{datetime.now():%H:%M:%S}  {C[col]}{r['result']:<9}{C['x']}{why} {label}")
+                say(f"{C['g']}BLE IN{C['x']}    {C[col]}{r['result']:<9}{C['x']}{why} {label}")
+            del pending[:len(res)]
         except (urllib.error.URLError, OSError) as ex:
-            print(f"{datetime.now():%H:%M:%S}  {C['r']}hub unreachable: {ex}{C['x']}  (a real Pi would queue and retry)")
-        time.sleep(random.uniform(1.5, 4.0) / a.speed)
+            say(f"{C['r']}uplink: hub unreachable ({ex}); {len(pending)} envelopes kept, will retry{C['x']}")
+        time.sleep(random.uniform(2.0, 5.0) / a.speed)
 
 
 # ---------------------------------------------------------------- live monitor
@@ -143,6 +233,7 @@ def run_monitor(a):
             for cid in chname:
                 msgs += http(a.hub, "GET", f"/api/channels/{cid}/messages?limit=5", token=tok)
             msgs.sort(key=lambda m: m["created_at"], reverse=True)
+            direct = sorted(http(a.hub, "GET", f"/api/messages/direct?event_id={EVENT}", token=tok), key=lambda m: m["created_at"], reverse=True)
         except (urllib.error.URLError, OSError) as ex:
             print(f"\033[2J\033[H{C['r']}hub unreachable at {a.hub}: {ex}{C['x']}"); time.sleep(2); continue
 
@@ -153,12 +244,19 @@ def run_monitor(a):
         for i in inc[:10]:
             z = zname.get((i.get("location") or {}).get("zone_id"), "?")
             out.append(f"  {C[pcol[i['priority']]]}{i['priority']:<8}{C['x']} {i['status']:<12} {i['category']:<14} {z:<9} "
-                       f"{i['description'][:48]:<48} {C['d']}by {names.get(i['reporter_id'], '?')}{C['x']}")
+                       f"{i['description'][:40]:<40} {C['d']}by {names.get(i['reporter_id'], '?')}{C['x']}"
+                       + (f" {C['c']}-> {names.get(i['assignee_id'], '?')}{C['x']}" if i.get("assignee_id") else ""))
         out += ["", f"{C['b']}STAFF{C['x']}"]
         for s in staff:
             loc = s.get("location") or {}
             out.append(f"  {s['display_name']:<18} {C[scol.get(s['status'], 'x')]}{s['status']:<16}{C['x']} {zname.get(loc.get('zone_id'), '?'):<9} "
                        f"{C['d']}seen {(loc.get('observed_at') or '')[11:19]}{C['x']}")
+        dcol = {"queued": "y", "relayed": "c", "delivered": "g", "read": "g", "expired": "r", "failed": "r"}
+        out += ["", f"{C['b']}DIRECT MESSAGES FROM THE CONSOLE{C['x']}  {C['d']}queued -> relayed (Pi took it) -> delivered (phone ACK){C['x']}"]
+        for m in direct[:5]:
+            out.append(f"  {m['created_at'][11:19]} to {names.get(m['recipient_id'], '?'):<18} {C[dcol.get(m['delivery_state'], 'x')]}{m['delivery_state']:<10}{C['x']} {m['body'][:50]}")
+        if not direct:
+            out.append(f"  {C['d']}none yet: send one from the web console (Chat -> a person){C['x']}")
         out += ["", f"{C['b']}LATEST CHANNEL MESSAGES{C['x']}"]
         for m in msgs[:8]:
             out.append(f"  {m['created_at'][11:19]} #{chname.get(m['channel_id'], '?'):<14} {names.get(m['sender_id'], '?'):<18} {m['body']}")

@@ -25,7 +25,13 @@ python3 backend/sim/sim.py pi                 # --speed 3 for more traffic, 0.3 
 python3 backend/sim/sim.py pi --hub http://<hub-ip>:5080   # from another machine: copy sim.py + gateway.key
 ```
 
-Sends batches of signed envelopes (location, status, channel messages, incident reports, SOS), and sometimes the same envelope twice to show `duplicate` handling, as when a BLE message arrives by two paths.
+Both directions, like the real Pi will:
+
+- **Up (BLE IN):** batches of signed envelopes (location, status, channel messages, incident reports, SOS), sometimes the same envelope twice to show `duplicate` handling, as when a BLE message arrives by two paths. Unsent envelopes are kept and retried when the hub is down.
+- **Down (BLE OUT):** long-polls `/api/gateway/outbox`, checks the hub's signature (needs the `cryptography` package, otherwise it says so), and "broadcasts" to fake phones. Its cursor is kept in `pi-cursor.txt`.
+- **Fake phones answer:** a direct message gets an `ack` from the recipient's phone (console shows `delivered`); an assignment is accepted (85 %) or declined by the responder with `incident_ack`.
+
+Try it: in the web console, send a direct message to someone, or assign an incident, and watch it go down and come back.
 
 ## 3. Watch it
 

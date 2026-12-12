@@ -38,6 +38,7 @@ file class ReportPayload { public Guid? IncidentId { get; init; } public Categor
 file class StatusPayload { public required StaffStatus Status { get; init; } }
 file class LocationPayload { public required LocationDto Location { get; init; } }
 file class AckPayload { public required Guid MessageId { get; init; } }
+file class IncidentAckPayload { public required Guid IncidentId { get; init; } public required bool Accepted { get; init; } public string? Reason { get; init; } public required int ExpectedVersion { get; init; } }
 
 /// BLE gateway intake (M2-13): authenticate first, then expiry, then dedupe on (event_id, message_id), then process.
 public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue ai, IConfiguration cfg, TimeProvider clock)
@@ -148,6 +149,16 @@ public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue 
                     if (m.RecipientId != e.SenderId) return ("accepted", "ack_not_from_recipient_ignored");
                     if (m.DeliveryState is DeliveryState.Queued or DeliveryState.Relayed) { m.DeliveryState = DeliveryState.Delivered; await db.SaveChangesAsync(); await notify.MessageReceived(m); }
                     return ("accepted", null);
+                }
+                case "incident_ack":
+                {
+                    // the responder's human decision, relayed by the gateway; same rules as POST /incidents/{id}/acknowledge
+                    var p = Parse<IncidentAckPayload>(e.Payload);
+                    var i = await db.Incidents.FirstOrDefaultAsync(x => x.Id == p.IncidentId && x.EventId == e.EventId);
+                    if (i is null) return ("rejected", "unknown_incident");
+                    var (status, body) = await incidents.Acknowledge(i.Id, new AcknowledgmentRequest { RequestId = e.MessageId, Accepted = p.Accepted, Reason = p.Reason,
+                        ExpectedVersion = p.ExpectedVersion }, by, sender.Id, admin: false);
+                    return status == 200 ? ("accepted", null) : ("rejected", body is ErrorDto err ? err.Code : "incident_ack_rejected");
                 }
                 default: return ("rejected", "unknown_type");
             }

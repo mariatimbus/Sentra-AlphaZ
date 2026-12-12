@@ -1,4 +1,4 @@
-# Gateway → hub — v0.1 (implemented in `backend/`)
+# Gateway ↔ hub — v0.2 (implemented in `backend/`)
 
 The gateway phone forwards what it received over BLE to the hub on the local network:
 
@@ -33,6 +33,7 @@ There is no user token on this call. Each envelope is authenticated on its own w
 - `status`: `{"status": "available"}` (staff status)
 - `location`: `{"location": location}`. Ignored if it is older than the position the hub already has.
 - `ack`: `{"message_id": uuid}`. Marks a direct message `delivered` only when the ACK comes from its recipient. A relay's ACK is ignored.
+- `incident_ack`: `{"incident_id": uuid, "accepted": bool, "reason"?: "…", "expected_version": int}`. The assigned responder accepts or declines from the phone. Same rules as `POST /api/incidents/{id}/acknowledge`: only the assignee, a reason to decline, version check. Rejections carry the error code as reason (`forbidden`, `invalid_transition`, `version_conflict`…).
 
 ## Hub order of checks
 
@@ -45,6 +46,34 @@ There is no user token on this call. Each envelope is authenticated on its own w
 
 The answer is per envelope: `{"message_id", "result": "accepted" | "duplicate" | "rejected", "reason"}`.
 
+## Downlink: hub → gateway → phones
+
+The gateway long-polls the hub for envelopes to broadcast over BLE:
+
+`GET /api/gateway/outbox?event_id=…&after=<seq>&wait=<0–30 s, default 25>`
+
+Headers, with the gateway's own key (the same one it uses for uplink):
+
+| Header | Value |
+|---|---|
+| `X-Gateway-Key-Id` | key id |
+| `X-Gateway-Timestamp` | Unix seconds, within 5 minutes of the hub clock |
+| `X-Gateway-Signature` | base64url, no padding, of `HMAC-SHA256(key, "GET\n/api/gateway/outbox\n<event_id>\n<after>\n<timestamp>")` |
+
+Answer: `{"entries": [{"seq": 17, "envelope": {…}}], "next_after": 17}`, at most 100 per call, oldest first, expired entries skipped. With nothing new the hub holds the request open for `wait` seconds and answers as soon as something is queued. The gateway stores `next_after` and sends it as `after` next time, so a restart resumes where it stopped. Every gateway reads every entry; phones drop duplicates by `message_id`. A gateway skips envelopes it carried up itself.
+
+Downlink envelopes have the uplink shape and canonical form, with `key_id: "hub"` and `authentication_tag` = base64url DER **ECDSA P-256 / SHA-256** signature by the hub. Phones verify with the public key from `GET /api/gateway/hub-key` (fetch it before the event, keep it on the phone). Phones cannot sign as the hub.
+
+| type | when | recipient | payload |
+|---|---|---|---|
+| `message` | any message, from the console or from a phone behind any gateway | its recipient or channel | `{"body"}` |
+| `assignment` | an incident is assigned | the assignee | `{"incident_id", "version", "status", "category", "description", "zone_id", "latitude", "longitude"}` |
+| `incident_update` | every later change of an incident someone was assigned to, including the one that releases them | the (last) assignee | `{"incident_id", "version", "status", "still_assigned"}` |
+
+`sender_id` is `00000000-0000-0000-0000-000000000000` for hub-generated envelopes. Messages written in the console start `queued`, become `relayed` when a gateway takes them, and `delivered` on the recipient's `ack`.
+
+The hub key is kept in `data/hub-signing-key.pem` next to the binary (or `Gateway:HubSigningKeyFile`); back it up with the database, because phones trust that key.
+
 ## Keys
 
 Keys are configured on the hub as `Gateway:Keys:<key_id>`: base64 of at least 32 random bytes, kept in an environment variable or `appsettings.Local.json`, never in git. Generate one with `openssl rand -base64 32`.
@@ -56,3 +85,5 @@ On Android, store the key in the Keystore.
 - The hub does not yet bind a key to a sender: any valid device key may relay for any sender.
 - Replay protection relies on message_id plus expiry. A per-device counter would be stronger.
 - Binary BLE framing is separate from this JSON format: the gateway rebuilds the JSON form before sending.
+- Uplink `message` does not yet apply channel rules (announcements admin-only, department channels): a phone can post where the console would refuse.
+- Downlink goes to every gateway. Routing by the gateway that last heard the recipient would cut BLE traffic.
