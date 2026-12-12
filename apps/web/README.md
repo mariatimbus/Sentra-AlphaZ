@@ -22,6 +22,8 @@ Fonturile (Anton, Montserrat, JetBrains Mono) sunt în `public/fonts/`; bundle-u
 - Explorare (lupa din colțul hărții): ~110 locuri din legenda hărții oficiale (`src/data/pois.ts`, toate poziții estimate, ±10 m), căutare, filtre pe categorii, rută pe alei cu distanță și timp (`src/data/nav.ts`). Moduri cameră: Drone, Map (ortografic, de sus), Walk (persoana întâi, WASD, coliziuni cu clădirile din `src/data/solids.ts`), Tour. Minimap și buton pentru harta oficială originală.
 - Alert Center (alertele critice/urgente rămân până la Ack, filtrele nu le ascund; escaladare automată după 3 min), coadă incidente, detaliu cu AI Commander (incertitudine, câmpuri lipsă, review uman), dispatch cu motive și excluderi, override manual, escaladare, rezolvare confirmată, timeline (livrare / AI / supervisor / teren / sistem), raportare manuală.
 - Stare rețea: hub online / date vechi / hub deconectat (blochează asignarea cu mesaj de recuperare).
+- Admin → **Insights** (doar în modul live, citește jurnalul de audit al backend-ului): statistici post-eveniment (M4-19: timpi de răspuns median/P90, escaladări, override-uri, ce date lipsesc) și **Black box** (M4-20: fiecare schimbare a unui incident, cine a făcut-o și starea exactă a incidentului după fiecare pas, prin `/replay`).
+- Admin → People → **Import staff from CSV** (M4-21, doar live): adaugă sau actualizează staff; emailul leagă contul Supabase al persoanei la primul login, ceea ce îi dă acces la eveniment.
 
 ## Date
 

@@ -11,11 +11,12 @@ export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace
 
 const token = async () => (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+/** Authenticated call to the backend; `type` sends `body` as-is (e.g. text/csv) instead of JSON. */
+export async function call<T>(path: string, body?: unknown, type?: string): Promise<T> {
   const r = await fetch(API + path, {
     method: body === undefined ? 'GET' : 'POST',
-    headers: { Authorization: `Bearer ${await token()}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { Authorization: `Bearer ${await token()}`, ...(body !== undefined && { 'Content-Type': type ?? 'application/json' }) },
+    body: body === undefined ? undefined : type ? (body as string) : JSON.stringify(body),
   })
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { message?: string } | null
@@ -24,7 +25,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return r.json() as Promise<T>
 }
 
-interface AuditDto { id: number; action: string; from_status: string | null; to_status: string | null; actor_kind: string; reason: string | null; at: string }
+export interface AuditDto { id: number; action: string; from_status: string | null; to_status: string | null; actor_kind: string; actor_id: string | null; reason: string | null; at: string }
 const KIND: Record<string, TimelineEntry['kind']> = { human: 'human', system: 'system', gateway: 'delivery', ai: 'ai' }
 export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[] => rows.map((a) => ({
   id: `a${a.id}`, incident_id: incidentId, at: a.at, kind: KIND[a.actor_kind] ?? 'system',
