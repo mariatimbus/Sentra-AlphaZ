@@ -1,6 +1,6 @@
 package app.sentra.mobile.data.transport
 
-import app.sentra.mobile.data.model.ChatMessage
+import app.sentra.mobile.data.gateway.Envelope
 
 /** Rezultatul unei încercări de trimitere, după ce transportul a interpretat răspunsul hub-ului sau gateway-ului. */
 sealed interface SendOutcome {
@@ -17,17 +17,21 @@ sealed interface SendOutcome {
     data class Retry(val reason: String) : SendOutcome
 }
 
+/**
+ * Duce envelope-uri (gateway.md) mai departe: mesaje de chat, rapoarte de incident, SOS.
+ * Envelope-urile vin nesemnate (key_id gol); transportul pune key_id-ul și semnătura din Setări.
+ */
 interface MessageTransport {
-    suspend fun send(message: ChatMessage): SendOutcome
+    suspend fun send(envelope: Envelope): SendOutcome
 
-    /** Trimite mai multe mesaje; rezultatul e legat de fiecare message_id, nu de poziție. Implicit: unul câte unul. */
-    suspend fun sendBatch(messages: List<ChatMessage>): Map<String, SendOutcome> =
-        messages.associate { it.id to send(it) }
+    /** Rezultatul e legat de fiecare message_id, nu de poziție. Implicit: unul câte unul. */
+    suspend fun sendBatch(envelopes: List<Envelope>): Map<String, SendOutcome> =
+        envelopes.associate { it.messageId to send(it) }
 }
 
 /** Transportul folosit când nu există niciun drum: nu pretinde nicio livrare. */
 class NoPathTransport : MessageTransport {
-    override suspend fun send(message: ChatMessage) = SendOutcome.Retry("no_path")
+    override suspend fun send(envelope: Envelope) = SendOutcome.Retry("no_path")
 }
 
 /**

@@ -35,6 +35,14 @@ const STAFF: StaffSeed[] = [
   ['Irina H. · L3', 'logistics', ['electrical'], 'off_duty', -170, 92, 'HQ', 22],
   ['Ana Z. · Sup', 'supervisor', ['incident_command'], 'available', -175, 88, 'HQ', 0.1],
   ['George K. · S6', 'security_responder', ['crowd_control'], 'offline_unknown', -40, 160, 'CAMP', 9],
+  // the people a red card reaches
+  ['Matei P. · Stage', 'stage_manager', ['technical'], 'available', 0, 0, 'MAIN', 0.3],
+  ['Sara L. · Sound', 'sound_engineer', ['technical'], 'available', 0, 0, 'MAIN', 0.5],
+  ['Victor M. · Lights', 'lighting_operator', ['technical'], 'available', 0, 0, 'MAIN', 0.6],
+  ['Oana D. · Screens', 'screen_operator', ['technical'], 'available', 0, 0, 'MAIN', 0.4],
+  ['Ilinca R. · Safety', 'safety_officer', ['fire_safety'], 'available', 0, 0, 'HQ', 0.2],
+  ['Dragos N. · Sec chief', 'security_chief', ['security'], 'available', 0, 0, 'HQ', 0.2],
+  ['Carmen S. · Commander', 'commander', ['security'], 'available', 0, 0, 'HQ', 0.1],
 ]
 
 type IncSeed = [Category, Priority, Incident['status'], string, number, number, string, number, number | null]

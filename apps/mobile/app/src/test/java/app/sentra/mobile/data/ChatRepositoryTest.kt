@@ -2,7 +2,7 @@ package app.sentra.mobile.data
 
 import app.sentra.mobile.data.db.MessageDao
 import app.sentra.mobile.data.db.MessageEntity
-import app.sentra.mobile.data.model.ChatMessage
+import app.sentra.mobile.data.gateway.Envelope
 import app.sentra.mobile.data.model.ConversationRef
 import app.sentra.mobile.data.model.DeliveryState
 import app.sentra.mobile.data.model.DemoData
@@ -21,6 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.json.JSONObject
 import org.junit.Test
 import java.time.Clock
 import java.time.Duration
@@ -85,13 +86,15 @@ private class FakeDao : MessageDao {
     fun byBody(body: String) = rows.value.single { it.body == body }
 }
 
-private class FakeTransport(var outcome: (ChatMessage) -> SendOutcome) : MessageTransport {
-    val sent = mutableListOf<ChatMessage>()
+/** Transport fals: reține envelope-urile; `sent` le expune ca (id, body) pentru aserțiuni. */
+private class FakeTransport(var outcome: (Envelope) -> SendOutcome) : MessageTransport {
+    data class Sent(val id: String, val body: String)
+    val sent = mutableListOf<Sent>()
     var gate: CompletableDeferred<Unit>? = null
-    override suspend fun send(message: ChatMessage): SendOutcome {
-        sent += message
+    override suspend fun send(envelope: Envelope): SendOutcome {
+        sent += Sent(envelope.messageId, JSONObject(envelope.payload).getString("body"))
         gate?.await()
-        return outcome(message)
+        return outcome(envelope)
     }
 }
 

@@ -1,6 +1,8 @@
 package app.sentra.mobile.data.gateway
 
 import app.sentra.mobile.data.model.ChatMessage
+import app.sentra.mobile.data.model.Report
+import app.sentra.mobile.data.model.ReportType
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -77,6 +79,38 @@ data class Envelope(
             payload = Json.obj("body" to message.body),
             keyId = keyId,
         )
+
+        /**
+         * incident_report: {"category", "description", "location"?}; sos: {"description"?, "location"?} (gateway.md).
+         * Fără incident_id: hub-ul îl derivă din message_id, deci același raport pe două căi rămâne un singur incident.
+         * Fără zonă, câmpul location lipsește și hub-ul folosește ultima poziție cunoscută a expeditorului.
+         */
+        fun forReport(report: Report, keyId: String): Envelope {
+            val fields = buildList {
+                if (report.type == ReportType.INCIDENT) add("\"category\":" + Json.str(report.category!!.wire))
+                if (report.description.isNotBlank()) add("\"description\":" + Json.str(report.description))
+                report.zoneId?.let {
+                    add(
+                        "\"location\":{\"zone_id\":${Json.str(it.lowercase())},\"coordinates\":null," +
+                            "\"observed_at\":${Json.str(timestamp(report.createdAt))},\"accuracy_m\":null,\"source\":\"manual\"}",
+                    )
+                }
+            }
+            return Envelope(
+                messageId = report.id,
+                eventId = report.eventId,
+                senderId = report.senderId,
+                recipientId = null,
+                channelId = null,
+                type = report.type.wire,
+                priority = report.priority.wire,
+                createdAt = timestamp(report.createdAt),
+                expiresAt = timestamp(report.expiresAt),
+                hopLimit = DEFAULT_HOP_LIMIT,
+                payload = fields.joinToString(",", "{", "}"),
+                keyId = keyId,
+            )
+        }
 
         fun batchJson(gatewayId: String, envelopes: List<Envelope>): String =
             "{\"gateway_id\":${Json.str(gatewayId)},\"envelopes\":[${envelopes.joinToString(",") { it.toJson() }}]}"

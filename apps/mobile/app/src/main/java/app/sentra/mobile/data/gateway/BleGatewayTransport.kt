@@ -18,11 +18,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
-import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.transport.HubResults
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -30,6 +30,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.random.Random
@@ -47,7 +49,7 @@ class BleGatewayTransport(
     private val mutex = Mutex()
     private var transferId = Random.nextInt(0, 0x10000)
 
-    override suspend fun send(message: ChatMessage): SendOutcome = mutex.withLock {
+    override suspend fun send(envelope: Envelope): SendOutcome = mutex.withLock {
         val config = settings.load()
         val signer = settings.signer()
         if (!config.hasKey || signer == null) return SendOutcome.Retry("not_configured")
@@ -55,32 +57,120 @@ class BleGatewayTransport(
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return fail("Bluetooth este oprit")
 
-        val envelope = Envelope.forChatMessage(message, config.keyId).signedWith(signer)
+        val signed = envelope.copy(keyId = config.keyId).signedWith(signer)
+        live?.let { session ->
+            return try {
+                deliver(session, liveMtu, signed, envelope.messageId)
+            } catch (e: Exception) {
+                fail("eroare BLE: ${e.message ?: e::class.simpleName}")
+            }
+        }
         val device = try {
             withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) }
         } catch (e: IllegalStateException) {
             return fail(e.message ?: "scanare eșuată")
         } ?: return fail("niciun gateway SENTRA în apropiere")
 
-        val session = GattSession(device)
+        val session = try {
+            connect(device)
+        } catch (e: Exception) {
+            return fail("eroare BLE: ${e.message ?: e::class.simpleName}")
+        }
         try {
-            withTimeout(CONNECT_TIMEOUT_MS) { session.open() }
             val mtu = session.requestMtu(517)
-            session.subscribe()
-            transferId = (transferId + 1) and 0xFFFF
-            for (frame in BleGateway.split(envelope.toJson().toByteArray(Charsets.UTF_8), transferId, mtu)) {
-                session.write(frame)
-            }
-            val reply = withTimeoutOrNull(RESULT_TIMEOUT_MS) { session.awaitResult(message.id) }
-                ?: return fail("gateway-ul nu a răspuns; se reîncearcă")
-            val outcome = HubResults.outcome(reply.result, reply.reason, viaGateway = true)
-            status.report("${device.name ?: "gateway"}: ${reply.result}${reply.reason?.let { " ($it)" } ?: ""}", ok = outcome is SendOutcome.Relayed)
-            return outcome
+            session.subscribe(BleGateway.RESULT)
+            return deliver(session, mtu, signed, envelope.messageId)
         } catch (e: Exception) {
             return fail("eroare BLE: ${e.message ?: e::class.simpleName}")
         } finally {
             session.close()
         }
+    }
+
+    /** Scrie envelope-ul în cadre și așteaptă rezultatul hub-ului. Apelat cu mutex-ul ținut. */
+    private suspend fun deliver(session: GattSession, mtu: Int, envelope: Envelope, messageId: String): SendOutcome {
+        transferId = (transferId + 1) and 0xFFFF
+        for (frame in BleGateway.split(envelope.toJson().toByteArray(Charsets.UTF_8), transferId, mtu)) {
+            session.write(BleGateway.INBOX, frame)
+        }
+        val reply = withTimeoutOrNull(RESULT_TIMEOUT_MS) { session.awaitResult(messageId) }
+            ?: return fail("gateway-ul nu a răspuns; se reîncearcă")
+        val outcome = HubResults.outcome(reply.result, reply.reason, viaGateway = true)
+        status.report("gateway: ${reply.result}${reply.reason?.let { " ($it)" } ?: ""}", ok = outcome is SendOutcome.Relayed)
+        return outcome
+    }
+
+    /** Conexiunea ținută deschisă de listen(); send() o folosește și el, fiindcă Samsung nu mai vede în scanare un gateway deja conectat. */
+    @Volatile private var live: GattSession? = null
+    private var liveMtu = 23
+
+    /**
+     * Downlink: ține o conexiune deschisă cu gateway-ul. Cere întâi ce s-a adunat după `after`,
+     * apoi primește pe loc mesajele noi, pe care gateway-ul le împinge. Revine când conexiunea cade.
+     * Mutex-ul e ținut doar la pornire; apoi send() trimite prin aceeași conexiune.
+     */
+    suspend fun listen(after: Long, onEnvelope: suspend (String) -> Unit, onCursor: (Long) -> Unit) {
+        if (!hasPermissions(context)) return
+        val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+        if (adapter == null || !adapter.isEnabled) return
+        val device = runCatching { withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) } }.getOrNull()
+            ?: return
+        val session = mutex.withLock { runCatching { connect(device) }.getOrNull() } ?: return
+        try {
+            mutex.withLock {
+                val mtu = session.requestMtu(517)
+                session.subscribe(BleGateway.RESULT)
+                session.subscribe(BleGateway.DOWNLINK)
+                val request = ByteBuffer.allocate(6).putInt(after.toInt()).putShort((mtu - 3).toShort()).array()
+                session.write(BleGateway.DOWNLINK, request)
+                liveMtu = mtu
+                live = session
+            }
+            val buffer = ByteArrayOutputStream()
+            var expected = 0
+            while (true) {
+                val f = session.downFrames.receive() // aruncă excepție când conexiunea se închide
+                if (f.size < 6) continue
+                val seq = ByteBuffer.wrap(f, 0, 4).int.toLong() and 0xFFFFFFFFL
+                val index = f[4].toInt() and 0xFF
+                val count = f[5].toInt() and 0xFF
+                if (count == 0) { onCursor(seq); continue } // „gata”: tot ce e până la seq a ajuns
+                if (index != expected) { // cadru pierdut: renunțăm la envelope-ul ăsta, vine din nou la reconectare
+                    buffer.reset()
+                    expected = 0
+                    if (index != 0) continue
+                }
+                buffer.write(f, 6, f.size - 6)
+                expected++
+                if (expected == count) {
+                    onEnvelope(buffer.toString(Charsets.UTF_8.name()))
+                    buffer.reset()
+                    expected = 0
+                }
+            }
+        } catch (e: Exception) {
+            return
+        } finally {
+            live = null
+            session.close()
+        }
+    }
+
+    /** Pi 3 (Wi-Fi și BLE pe același radio) mai pierde cererea de conexiune: status 133. Reîncercăm de câteva ori. */
+    private suspend fun connect(device: BluetoothDevice): GattSession {
+        var last: Exception? = null
+        repeat(CONNECT_ATTEMPTS) {
+            val session = GattSession(device)
+            try {
+                withTimeout(CONNECT_TIMEOUT_MS) { session.open() }
+                return session
+            } catch (e: Exception) {
+                session.close()
+                last = e
+                delay(1_000)
+            }
+        }
+        throw last!!
     }
 
     private fun fail(text: String): SendOutcome {
@@ -117,6 +207,7 @@ class BleGatewayTransport(
         private var written = CompletableDeferred<Int>()
         private var descriptorWritten = CompletableDeferred<Int>()
         private val notifications = Channel<String>(Channel.UNLIMITED)
+        val downFrames = Channel<ByteArray>(Channel.UNLIMITED)
 
         private val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
@@ -126,6 +217,7 @@ class BleGatewayTransport(
                     val e = IllegalStateException("conexiune închisă ($status)")
                     listOf(connected, discovered, mtuChanged, written, descriptorWritten).forEach { it.completeExceptionally(e) }
                     notifications.close(e)
+                    downFrames.close(e)
                 }
             }
 
@@ -148,12 +240,14 @@ class BleGatewayTransport(
 
             override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
                 if (c.uuid == BleGateway.RESULT) notifications.trySend(value.toString(Charsets.UTF_8))
+                if (c.uuid == BleGateway.DOWNLINK) downFrames.trySend(value.copyOf())
             }
 
             @Deprecated("Android 12 și mai vechi")
             @Suppress("DEPRECATION")
             override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
                 if (c.uuid == BleGateway.RESULT) notifications.trySend((c.value ?: ByteArray(0)).toString(Charsets.UTF_8))
+                if (c.uuid == BleGateway.DOWNLINK) downFrames.trySend((c.value ?: ByteArray(0)).copyOf())
             }
         }
 
@@ -172,9 +266,9 @@ class BleGatewayTransport(
         }
 
         @Suppress("DEPRECATION")
-        suspend fun subscribe() {
+        suspend fun subscribe(uuid: java.util.UUID) {
             val g = gatt!!
-            val c = service()!!.getCharacteristic(BleGateway.RESULT) ?: error("lipsește caracteristica result")
+            val c = service()!!.getCharacteristic(uuid) ?: error("lipsește caracteristica $uuid")
             check(g.setCharacteristicNotification(c, true)) { "notificările nu pot fi activate" }
             val d = c.getDescriptor(BleGateway.CCCD) ?: error("lipsește descriptorul CCCD")
             descriptorWritten = CompletableDeferred()
@@ -190,9 +284,9 @@ class BleGatewayTransport(
         }
 
         @Suppress("DEPRECATION")
-        suspend fun write(frame: ByteArray) {
+        suspend fun write(uuid: java.util.UUID, frame: ByteArray) {
             val g = gatt!!
-            val c = service()!!.getCharacteristic(BleGateway.INBOX) ?: error("lipsește caracteristica inbox")
+            val c = service()!!.getCharacteristic(uuid) ?: error("lipsește caracteristica $uuid")
             written = CompletableDeferred()
             val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             val started = if (Build.VERSION.SDK_INT >= 33) {
@@ -220,6 +314,7 @@ class BleGatewayTransport(
             runCatching { gatt?.disconnect() }
             runCatching { gatt?.close() }
             notifications.close()
+            downFrames.close()
         }
 
         private fun service() = gatt?.getService(BleGateway.SERVICE)
@@ -230,6 +325,7 @@ class BleGatewayTransport(
         private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val OP_TIMEOUT_MS = 5_000L
         private const val RESULT_TIMEOUT_MS = 10_000L
+        private const val CONNECT_ATTEMPTS = 3
 
         /** Permisiunile cerute la rulare: Android 12+ are permisiuni BLE dedicate, înainte era nevoie de locație. */
         val requiredPermissions: Array<String> =

@@ -14,6 +14,7 @@ The phone hands envelopes to the gateway (Raspberry Pi) over Bluetooth Low Energ
 | Service | `39530001-996d-4089-838b-bbf647d690c1` | |
 | `inbox` | `39530002-996d-4089-838b-bbf647d690c1` | write (with response) |
 | `result` | `39530003-996d-4089-838b-bbf647d690c1` | notify |
+| `downlink` | `39530004-996d-4089-838b-bbf647d690c1` | write, notify |
 
 ## Frames written to `inbox`
 
@@ -41,6 +42,14 @@ One UTF-8 JSON object per envelope:
 - `rejected` with reason `bad_frame` or `bad_json`: the gateway could not read what it received.
 
 The phone marks its message `relayed` on `accepted`, `duplicate` or `queued`, and `failed` on `rejected`. It sends again later if no notification arrives within 10 s. Duplicates are harmless: the hub deduplicates on `(event_id, message_id)`.
+
+## Downlink: hub → gateway → phone
+
+The gateway long-polls `GET /api/gateway/outbox` ([gateway.md](gateway.md)) and keeps the recent envelopes in memory (needs `--key`, the gateway's HMAC key file).
+
+The phone keeps one connection open, subscribes to `result` and `downlink`, then writes `[after:u32][chunk:u16]` to `downlink` (`after` = last seq it has, `chunk` = MTU − 3). The gateway notifies, on `downlink`, frames `[seq:u32][index:u8][count:u8][slice]` for every envelope after `after` (at most 20), then a done frame with `count` 0 whose `seq` is the phone's new cursor. From then on, new envelopes are pushed as soon as the hub has them, followed by a done frame. Uplink sends go over the same connection.
+
+The phone keeps `message` envelopes for a channel or for itself and drops duplicates by `message_id`. Not yet: the phone does not verify the hub's ECDSA signature.
 
 ## Limits and open points
 

@@ -93,3 +93,11 @@ describe('report location', () => {
     expect(Math.hypot(x - main.x, z - main.z)).toBeLessThan(0.5)
   })
 })
+
+describe('author name', () => {
+  it('writes messages under the signed-in account, not the demo supervisor', () => {
+    let s = initialState(NOW, false, 'Maria T.')
+    s = reducer(s, { type: 'send_message', to: { channel: 'general' }, body: 'hi', priority: 'normal' })
+    expect(s.staff.find((p) => p.id === s.messages.at(-1)!.sender_id)!.display_name).toBe('Maria T. · Sup')
+  })
+})
