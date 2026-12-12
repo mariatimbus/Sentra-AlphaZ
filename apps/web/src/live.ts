@@ -64,7 +64,7 @@ export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Connects the store to the backend; returns the dispatcher the UI uses (server-bound actions go to REST, the rest stays local). */
-export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
+export function useLive(s: State, d: Dispatch<Action>, on = true): Dispatch<Action> {
   const ref = useRef(s)
   useEffect(() => { ref.current = s })
 
@@ -77,10 +77,10 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
       .then((saved) => d({ type: 'upsert', messages: [saved] })), [d]) // a failure leaves it queued; it is resent on the next sync
 
   const selected = s.selectedIncident
-  useEffect(() => { if (API && selected) timeline(selected) }, [selected, timeline])
+  useEffect(() => { if (API && on && selected) timeline(selected) }, [on, selected, timeline])
 
   useEffect(() => {
-    if (!API) return
+    if (!API || !on) return
     let stopped = false
     const q = `event_id=${EVENT_ID}`
     const conn = new HubConnectionBuilder()
@@ -124,10 +124,10 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
     conn.onclose(() => { if (!stopped) setTimeout(start, 3000) })
     void start()
     return () => { stopped = true; void conn.stop() }
-  }, [d, post, timeline])
+  }, [on, d, post, timeline])
 
   return useCallback((a: Action) => {
-    if (!API) return d(a)
+    if (!API || !on) return d(a)
     const st = ref.current
     const fail = (e: unknown) => d({ type: 'fail', error: errorOf(e) })
     const saved = (i: Incident) => d({ type: 'upsert', incidents: [i] })
@@ -169,7 +169,7 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
         const now = new Date().toISOString()
         call<Incident>('/api/incidents', {
           id: uuid(), event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-          location: { ...locationOf(a.zoneId, a.at, now), zone_id: zoneById(a.zoneId)?.id ?? null },
+          location: a.location ?? { ...locationOf(a.zoneId, a.at, now), zone_id: zoneById(a.zoneId)?.id ?? null },
           reporter_id: ME, source_message_id: null, created_at: now,
         }).then((i) => { saved(i); d({ type: 'select_incident', id: i.id }) }, fail)
         return
@@ -189,5 +189,5 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
       }
       default: d(a)
     }
-  }, [d, post])
+  }, [on, d, post])
 }

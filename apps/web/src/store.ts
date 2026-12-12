@@ -8,6 +8,10 @@ import { uuid } from './uuid'
 /** Where a new report happened: a GPS fix or a point pinned on the map (ground metres). */
 export interface ReportAt { x: number; z: number; accuracy: number | null; source: 'gps' | 'manual' }
 
+/** Actions that only change what is on screen; a guest may run these and nothing else. */
+const VIEW_ACTIONS: Action['type'][] = ['select_incident', 'select_zone', 'toggle_category', 'toggle_priority', 'toggle_layer', 'read', 'clear_error', 'tick']
+export const guestMay = (a: Action) => VIEW_ACTIONS.includes(a.type)
+
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
 
@@ -41,7 +45,7 @@ export const SUPERVISOR = 'Ana Z.'
 export const ESCALATE_AFTER_MS = 3 * 60_000
 export const STALE_AFTER_MS = 5 * 60_000
 
-export const locationOf = (zoneId: string, at: ReportAt | undefined, observedAt: string): Incident['location'] => ({
+export const locationOf = (zoneId: string | null, at: ReportAt | undefined, observedAt: string): Incident['location'] => ({
   zone_id: zoneId, coordinates: at ? toLatLon(at.x, at.z) : null, observed_at: observedAt, accuracy_m: at?.accuracy ?? null, source: at?.source ?? 'manual',
 })
 
@@ -72,7 +76,7 @@ export type Action =
   | { type: 'dispatch'; incidentId: string; staffId: string; override: boolean }
   | { type: 'set_status'; incidentId: string; status: IncidentStatus; reason?: string }
   | { type: 'ack_alert'; incidentId: string }
-  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string; at?: ReportAt }
+  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string | null; description: string; at?: ReportAt; id?: string; location?: Incident['location'] }
   | { type: 'pin'; active: boolean; at?: [number, number] | null }
   | { type: 'set_network'; value: NetworkState }
   | { type: 'toggle_sim' }
@@ -191,11 +195,11 @@ export function reducer(s: State, a: Action): State {
       return updateIncident({ ...s, staff }, inc.id, { status: a.status }, ['human', label])
     }
     case 'create_incident': {
-      const z = zoneById(a.zoneId)!
-      const id = uuid()
+      const id = a.id ?? uuid()
+      if (s.incidents.some((i) => i.id === id)) return s // a resend is not a second incident
       const inc: Incident = {
         id, event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-        location: locationOf(z.id, a.at, isoAt(s.now)),
+        location: a.location ?? locationOf(zoneById(a.zoneId)?.id ?? null, a.at, isoAt(s.now)),
         status: 'reported', reporter_id: s.staff.find((p) => p.roles.includes('supervisor'))!.id, assignee_id: null,
         source_message_id: null, created_at: isoAt(s.now), updated_at: isoAt(s.now), version: 1,
       }

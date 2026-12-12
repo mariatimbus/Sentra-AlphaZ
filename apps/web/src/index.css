@@ -676,3 +676,25 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; colo
 .report-form.is-pinning b { color: var(--label); }
 .report-pin { display: block; width: 22px; height: 22px; transform: translate(-50%, -100%) rotate(-45deg); transform-origin: center;
   margin-top: -4px; border-radius: 50% 50% 50% 0; background: var(--red); border: 2px solid #fff; box-shadow: 0 4px 10px #0008; }
+
+/* ---------- report export ---------- */
+.export-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.export-row .btn { margin: 0; }
+.file-btn { position: relative; display: inline-flex; flex-direction: row; align-items: center; color: var(--label); gap: 6px; overflow: hidden; cursor: pointer; font-weight: 600; }
+.file-btn input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 2px solid var(--green); outline-offset: 2px; }
+.hash { font-family: var(--mono); font-size: 11px; word-break: break-all; color: var(--label); }
+.verdict { display: grid; gap: 2px; margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--edge-2); font-size: 13px; }
+.verdict span { color: var(--label-3); font-size: 11px; }
+.verdict.is-ok { border-color: var(--green); color: var(--green); }
+.verdict.is-bad { border-color: var(--red); color: var(--red); }
+
+/* link from the sign-in screen to the public /about page */
+.gate { align-content: center; gap: 18px; }
+.gate-about { color: var(--label-2); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--label-3); }
+.gate-about:hover { color: var(--green); text-decoration-color: var(--green); }
+
+/* guest entry on the sign-in card */
+.gate-guest { display: grid; gap: 6px; padding-top: 16px; border-top: 1px solid var(--edge); text-align: center; }
+.gate-guest .hint { margin: 0; }
+.guest-note { padding: 12px 18px; border-top: 1px solid var(--edge); color: var(--label-2); font-size: 13px; text-align: center; }
