@@ -1,12 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { LogIn, Nfc } from 'lucide-react'
-import { supabase, type Profile } from './supabase'
+import { devToken, supabase, type Profile } from './supabase'
 import { nfcSupported, parseWristband, readTag } from './wristband'
 import { Wristbands } from '../ui/Wristbands'
 
 interface Auth { profile: Profile; signOut: () => Promise<void> }
 const AuthCtx = createContext<Auth | null>(null)
+const DEV_PROFILE: Profile = { id: 'sim-admin', email: 'sim-admin@sentra.local', display_name: 'Local preview admin', role: 'admin' }
 export const useAuth = () => useContext(AuthCtx)!
 
 // A verified wristband keeps the console open for 12 h on this device, also offline (same window as has_recent_wristband()).
@@ -48,6 +49,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     await supabase?.auth.signOut()
   }, [uid])
 
+  // Local preview only (npm run dev + VITE_DEV_TOKEN): skip login and act as the demo admin. Never active in a production build.
+  if (devToken) return <AuthCtx.Provider value={{ profile: DEV_PROFILE, signOut: async () => {} }}>{children}</AuthCtx.Provider>
   if (!supabase) return <Setup />
   if (session === undefined) return <Shell><p className="hint">Loading…</p></Shell>
   if (!session) return <Login />
