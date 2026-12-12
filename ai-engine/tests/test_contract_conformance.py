@@ -34,7 +34,8 @@ def test_embedded_examples_validate_against_their_schemas():
 
 def test_served_routes_equal_documented_operations():
     assert served_operations() == operations(SPEC)
-    assert operations(SPEC) == {("/health", "GET"), ("/analyze", "POST"), ("/dispatch", "POST")}
+    assert operations(SPEC) == {("/health", "GET"), ("/analyze", "POST"), ("/dispatch", "POST"),
+                                ("/summary", "POST"), ("/simulate", "POST"), ("/crowd", "POST")}
 
 
 def test_documented_operation_identifiers_and_components_are_preserved():
@@ -42,6 +43,9 @@ def test_documented_operation_identifiers_and_components_are_preserved():
            for method, op in item.items() if method in ("get", "post")}
     assert ids[("/analyze", "POST")] == "analyzeMessage"
     assert ids[("/dispatch", "POST")] == "suggestDispatch"
+    assert ids[("/summary", "POST")] == "summarizeSituation"
+    assert ids[("/simulate", "POST")] == "simulateScenario"
+    assert ids[("/crowd", "POST")] == "assessCrowd"
     assert len(set(ids.values())) == len(ids)
     assert {"AnalyzeRequest", "DispatchRequest", "Dispatch", "ai-analysis", "Error", "Health"} <= set(
         SPEC["components"]["schemas"])

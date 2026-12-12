@@ -17,10 +17,12 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
+from sentra_ai import advanced as advanced_module
 from sentra_ai import config as config_module
 from sentra_ai.api import routes
 from sentra_ai.api.app import create_app
 from sentra_ai.config import ConfigError, Settings
+from tests.advanced_data import crowd_request, simulate_request, summary_request
 from tests.conftest import NOW, load_shared
 
 TOKEN = "acceptance-token"
@@ -288,6 +290,74 @@ CASES = [
     Case("dispatch busy", "/dispatch", "POST", 503, "service_busy",
          lambda: _busy("/dispatch", dispatch_request())),
 ]
+
+
+# The advanced operations (contract 0.3.0): one case per documented status each.
+ADVANCED = {"/summary": ("situation_summary", summary_request), "/simulate": ("simulate", simulate_request),
+            "/crowd": ("crowd_assessment", crowd_request)}
+
+
+def _oversized(payload) -> bytes:
+    body = encoded(payload)
+    return body + b" " * max(0, 1025 - len(body))
+
+
+def _stalled_at(path) -> Result:
+    async def run():
+        async def receive():
+            await asyncio.Event().wait()
+
+        headers = [*BEARER.items(), *JSON_TYPE.items(), ("Content-Length", "100")]
+        return await asyncio.wait_for(
+            asgi(make_app(body_timeout_s=1), "POST", path, headers=headers, receive=receive), 6)
+
+    return asyncio.run(run())
+
+
+def _failing_advanced(path, function, payload) -> Result:
+    saved = getattr(advanced_module, function)
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("fictional failure")
+
+    setattr(advanced_module, function, boom)
+    try:
+        return call(make_app(), "POST", path, body=payload)
+    finally:
+        setattr(advanced_module, function, saved)
+
+
+def _foreign(path):
+    body = ADVANCED[path][1](event_id=FOREIGN_EVENT)
+    if path == "/summary":
+        body.update(incidents=[], staff=None, crowd=None, predictions=None, suggestions=None)
+    elif path == "/simulate":
+        body.update(zones=[], incidents=[], staff=[])
+        body["scenario"]["actions"] = body["scenario"]["actions"][2:]
+    return call(make_app(), "POST", path, body=body)
+
+
+def _advanced_cases(path, function, builder):
+    name = path.strip("/")
+    return [
+        Case(f"{name} ok", path, "POST", 200, None, lambda: call(make_app(), "POST", path, body=builder())),
+        Case(f"{name} missing field", path, "POST", 400, "invalid_request",
+             lambda: call(make_app(), "POST", path, body={})),
+        Case(f"{name} no token", path, "POST", 401, "unauthorized",
+             lambda: call(make_app(), "POST", path, headers={}, body=builder())),
+        Case(f"{name} foreign event", path, "POST", 403, "forbidden_event", lambda: _foreign(path)),
+        Case(f"{name} stalled body", path, "POST", 408, "body_timeout", lambda: _stalled_at(path)),
+        Case(f"{name} body too large", path, "POST", 413, "body_too_large",
+             lambda: call(make_app(max_body_bytes=1024), "POST", path, headers={**BEARER, **JSON_TYPE},
+                          raw=_oversized(builder()))),
+        Case(f"{name} internal failure", path, "POST", 500, "internal_error",
+             lambda: _failing_advanced(path, function, builder())),
+        Case(f"{name} busy", path, "POST", 503, "service_busy", lambda: _busy(path, builder())),
+    ]
+
+
+for _path, (_function, _builder) in ADVANCED.items():
+    CASES.extend(_advanced_cases(_path, _function, _builder))
 
 
 @lru_cache(maxsize=1)
