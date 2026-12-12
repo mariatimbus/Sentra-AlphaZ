@@ -556,6 +556,71 @@
           }
         }
       ]
+    },
+    "/api/incidents/{id}/dispatch-suggestion": {
+      "post": {
+        "operationId": "suggestIncidentDispatch",
+        "summary": "Propose a ranked list of responders for an incident (advisory)",
+        "description": "Current M2 route. The implementation requires the admin role. Event-scoped authorization (model B) is an outstanding M2 requirement. No request body.\n\nThe backend loads the incident and every staff record of the incident's event and asks the SENTRA AI service for a ranking (operation suggestDispatch in ai.openapi.yaml). If the AI service is unavailable or its answer is rejected, the backend computes the ranking itself; the X-Sentra-Dispatch-Source response header states which happened. The response body has the same shape in both cases, and requires_human_review is always true.\n\nThe operation never assigns anyone: the supervisor assigns through the assign operation. The first candidate is remembered only so that a later different assignment can be audited as an override.\n\nAn empty candidates list is a valid result and does not by itself select the fallback.",
+        "responses": {
+          "200": {
+            "description": "Advisory ranking.",
+            "headers": {
+              "X-Sentra-Dispatch-Source": {
+                "description": "'ai' when the ranking came from the SENTRA AI service; 'fallback_rules' when the backend computed it because no valid AI result was available.",
+                "schema": {
+                  "enum": [
+                    "ai",
+                    "fallback_rules"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized: administrator role required"
+          },
+          "404": {
+            "description": "Unknown incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unknown_incident": {
+                    "value": {
+                      "code": "not_found",
+                      "message": "Unknown incident."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
     }
   },
   "components": {
