@@ -1,0 +1,16 @@
+{
+  "event_id": "00000000-0000-0000-0000-000000000001",
+  "incident_id": "00000000-0000-0000-0000-000000000004",
+  "candidates": [
+    {
+      "staff_id": "00000000-0000-0000-0000-000000000003",
+      "rank": 1,
+      "reasons": [
+        "Synthetic example: available and first_aid qualified."
+      ]
+    }
+  ],
+  "excluded": [],
+  "requires_human_review": true,
+  "generated_at": "2026-12-09T12:00:00Z"
+}

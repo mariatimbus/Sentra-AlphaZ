@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentra.example/contracts/message.schema.json",
+  "title": "message",
+  "description": "Proposed v0.1 integration contract; not an implemented service.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sender_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "channel_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recipient_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "priority": {
+      "enum": [
+        "critical",
+        "urgent",
+        "normal",
+        "low"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "delivery_state": {
+      "enum": [
+        "queued",
+        "relayed",
+        "delivered",
+        "read",
+        "expired",
+        "failed"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "event_id",
+    "sender_id",
+    "channel_id",
+    "recipient_id",
+    "body",
+    "priority",
+    "created_at",
+    "expires_at",
+    "delivery_state"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "channel_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "recipient_id": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "recipient_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "channel_id": {
+          "type": "null"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+# Secrets / local settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+appsettings.Local.json
+appsettings.Development.json
+
+# JS / Python
+node_modules/
+dist/
+coverage/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Android / .NET
+.gradle/
+.kotlin/
+local.properties
+**/build/
+**/bin/
+**/obj/
+.vs/
+*.user
+
+# Local data / editors
+*.db
+*.db-*
+*.sqlite*
+.DS_Store
+.idea/
+.vscode/
+*.log

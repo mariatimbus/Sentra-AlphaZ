@@ -1,0 +1,1291 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SENTRA AI API",
+    "version": "0.1.0",
+    "description": "Proposed integration surface; endpoints are not implemented. UUIDs, UTC timestamps, event-scoped authorization. JSON syntax is valid YAML."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "Local development proposal"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/analyze": {
+      "post": {
+        "operationId": "analyzeMessage",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai-analysis"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dispatch": {
+      "post": {
+        "operationId": "suggestDispatch",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not authorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchRequest"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "location": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coordinates": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "latitude": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "required": [
+                  "latitude",
+                  "longitude"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "accuracy_m": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "source": {
+            "enum": [
+              "gps",
+              "manual",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "zone_id",
+          "coordinates",
+          "observed_at",
+          "accuracy_m",
+          "source"
+        ]
+      },
+      "staff": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "staff",
+                "medical_responder",
+                "security_responder",
+                "fire_safety",
+                "logistics",
+                "supervisor",
+                "commander",
+                "administrator"
+              ]
+            }
+          },
+          "qualifications": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "status": {
+            "enum": [
+              "available",
+              "busy",
+              "offline_unknown",
+              "off_duty"
+            ]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/location"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "display_name",
+          "roles",
+          "qualifications",
+          "status",
+          "location",
+          "version"
+        ]
+      },
+      "incident": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "enum": [
+              "medical",
+              "security",
+              "fire_safety",
+              "crowd",
+              "infrastructure",
+              "logistics",
+              "other"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "location": {
+            "$ref": "#/components/schemas/location"
+          },
+          "status": {
+            "enum": [
+              "reported",
+              "reviewed",
+              "assigned",
+              "acknowledged",
+              "in_progress",
+              "escalated",
+              "resolved",
+              "cancelled"
+            ]
+          },
+          "reporter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "category",
+          "priority",
+          "description",
+          "location",
+          "status",
+          "reporter_id",
+          "assignee_id",
+          "source_message_id",
+          "created_at",
+          "updated_at",
+          "version"
+        ]
+      },
+      "message": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sender_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recipient_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "delivery_state": {
+            "enum": [
+              "queued",
+              "relayed",
+              "delivered",
+              "read",
+              "expired",
+              "failed"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "sender_id",
+          "channel_id",
+          "recipient_id",
+          "body",
+          "priority",
+          "created_at",
+          "expires_at",
+          "delivery_state"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "channel_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "recipient_id": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "recipient_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "channel_id": {
+                "type": "null"
+              }
+            }
+          }
+        ]
+      },
+      "ai-analysis": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_message_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_incident": {
+            "type": "boolean"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "medical",
+                  "security",
+                  "fire_safety",
+                  "crowd",
+                  "infrastructure",
+                  "logistics",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority_suggestion": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "urgent",
+                  "normal",
+                  "low"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reported_location": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recommended_department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "missing_fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1
+          },
+          "confidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "requires_human_review": {
+            "const": true
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "source_message_id",
+          "is_incident",
+          "category",
+          "priority_suggestion",
+          "reported_location",
+          "recommended_department",
+          "missing_fields",
+          "explanation",
+          "confidence",
+          "requires_human_review",
+          "model_version",
+          "created_at"
+        ]
+      },
+      "crowd": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "zone_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "target_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          },
+          "horizon_minutes": {
+            "enum": [
+              5,
+              10,
+              15
+            ]
+          },
+          "estimated_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "uncertainty": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "source": {
+            "enum": [
+              "synthetic",
+              "staff_observation",
+              "access_counter",
+              "authorized_sensor"
+            ]
+          },
+          "quality": {
+            "enum": [
+              "known",
+              "stale",
+              "unknown"
+            ]
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "simulation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event_id",
+          "zone_id",
+          "observed_at",
+          "target_at",
+          "horizon_minutes",
+          "estimated_count",
+          "capacity",
+          "uncertainty",
+          "source",
+          "quality",
+          "model_version",
+          "simulation"
+        ]
+      },
+      "Dispatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "incident_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "staff_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "staff_id",
+                "rank",
+                "reasons"
+              ]
+            }
+          },
+          "excluded": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "staff_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reasons": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "staff_id",
+                "reasons"
+              ]
+            }
+          },
+          "requires_human_review": {
+            "const": true
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "event_id",
+          "incident_id",
+          "candidates",
+          "excluded",
+          "requires_human_review",
+          "generated_at"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "IncidentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "category": {
+            "enum": [
+              "medical",
+              "security",
+              "fire_safety",
+              "crowd",
+              "infrastructure",
+              "logistics",
+              "other"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "urgent",
+              "normal",
+              "low"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "location": {
+            "$ref": "#/components/schemas/location"
+          },
+          "reporter_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "Z$"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "category",
+          "priority",
+          "description",
+          "location",
+          "reporter_id",
+          "source_message_id",
+          "created_at"
+        ]
+      },
+      "AssignmentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staff_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "staff_id",
+          "expected_version"
+        ]
+      },
+      "AcknowledgmentRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accepted": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "accepted",
+          "reason",
+          "expected_version"
+        ]
+      },
+      "StatusRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "reported",
+              "reviewed",
+              "assigned",
+              "acknowledged",
+              "in_progress",
+              "escalated",
+              "resolved",
+              "cancelled"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "reason",
+          "expected_version"
+        ]
+      },
+      "AnalyzeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "event_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "sender_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "channel_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recipient_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "body": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "priority": {
+                "enum": [
+                  "critical",
+                  "urgent",
+                  "normal",
+                  "low"
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              "delivery_state": {
+                "enum": [
+                  "queued",
+                  "relayed",
+                  "delivered",
+                  "read",
+                  "expired",
+                  "failed"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "event_id",
+              "sender_id",
+              "channel_id",
+              "recipient_id",
+              "body",
+              "priority",
+              "created_at",
+              "expires_at",
+              "delivery_state"
+            ],
+            "oneOf": [
+              {
+                "properties": {
+                  "channel_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "recipient_id": {
+                    "type": "null"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "recipient_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "channel_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "DispatchRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "incident": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "event_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "category": {
+                "enum": [
+                  "medical",
+                  "security",
+                  "fire_safety",
+                  "crowd",
+                  "infrastructure",
+                  "logistics",
+                  "other"
+                ]
+              },
+              "priority": {
+                "enum": [
+                  "critical",
+                  "urgent",
+                  "normal",
+                  "low"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1
+              },
+              "location": {
+                "$ref": "#/components/schemas/location"
+              },
+              "status": {
+                "enum": [
+                  "reported",
+                  "reviewed",
+                  "assigned",
+                  "acknowledged",
+                  "in_progress",
+                  "escalated",
+                  "resolved",
+                  "cancelled"
+                ]
+              },
+              "reporter_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "assignee_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_message_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              "updated_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "Z$"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "id",
+              "event_id",
+              "category",
+              "priority",
+              "description",
+              "location",
+              "status",
+              "reporter_id",
+              "assignee_id",
+              "source_message_id",
+              "created_at",
+              "updated_at",
+              "version"
+            ]
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "event_id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "display_name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "roles": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "staff",
+                      "medical_responder",
+                      "security_responder",
+                      "fire_safety",
+                      "logistics",
+                      "supervisor",
+                      "commander",
+                      "administrator"
+                    ]
+                  }
+                },
+                "qualifications": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "status": {
+                  "enum": [
+                    "available",
+                    "busy",
+                    "offline_unknown",
+                    "off_duty"
+                  ]
+                },
+                "location": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/location"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "version": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "id",
+                "event_id",
+                "display_name",
+                "roles",
+                "qualifications",
+                "status",
+                "location",
+                "version"
+              ]
+            }
+          }
+        },
+        "required": [
+          "incident",
+          "staff"
+        ]
+      }
+    }
+  }
+}

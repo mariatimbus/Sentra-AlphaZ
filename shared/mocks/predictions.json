@@ -1,0 +1,16 @@
+[
+  {
+    "event_id": "00000000-0000-0000-0000-000000000001",
+    "zone_id": "00000000-0000-0000-0000-000000000002",
+    "observed_at": "2026-12-09T12:00:00Z",
+    "target_at": "2026-12-09T12:05:00Z",
+    "horizon_minutes": 5,
+    "estimated_count": 120,
+    "capacity": 300,
+    "uncertainty": null,
+    "source": "synthetic",
+    "quality": "known",
+    "model_version": "fixture-only",
+    "simulation": true
+  }
+]

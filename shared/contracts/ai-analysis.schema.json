@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sentra.example/contracts/ai-analysis.schema.json",
+  "title": "ai-analysis",
+  "description": "Proposed v0.1 integration contract; not an implemented service.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source_message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "is_incident": {
+      "type": "boolean"
+    },
+    "category": {
+      "anyOf": [
+        {
+          "enum": [
+            "medical",
+            "security",
+            "fire_safety",
+            "crowd",
+            "infrastructure",
+            "logistics",
+            "other"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "priority_suggestion": {
+      "anyOf": [
+        {
+          "enum": [
+            "critical",
+            "urgent",
+            "normal",
+            "low"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reported_location": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "recommended_department": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "requires_human_review": {
+      "const": true
+    },
+    "model_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  },
+  "required": [
+    "id",
+    "event_id",
+    "source_message_id",
+    "is_incident",
+    "category",
+    "priority_suggestion",
+    "reported_location",
+    "recommended_department",
+    "missing_fields",
+    "explanation",
+    "confidence",
+    "requires_human_review",
+    "model_version",
+    "created_at"
+  ]
+}
