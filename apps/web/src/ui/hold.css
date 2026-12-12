@@ -1,0 +1,5 @@
+.hold { position: relative; overflow: hidden; display: grid; justify-items: center; gap: 4px; padding: 26px; border-radius: 28px; background: var(--red); color: #000; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold b { font: 400 64px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.hold small, .em .hold small { font-size: 15px; font-weight: 700; color: #000; }
+.hold::after { content: ""; position: absolute; left: 0; bottom: 0; height: 10px; width: 100%; background: #000; transform: scaleX(0); transform-origin: left; }
+.hold.is-holding::after { transform: scaleX(1); transition: transform 2s linear; }

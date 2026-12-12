@@ -1,7 +1,11 @@
 package app.sentra.mobile
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -48,8 +52,14 @@ class MainActivity : ComponentActivity() {
         openRequest.value = intent.getStringExtra(AlertNotifier.EXTRA_OPEN)
     }
 
+    override fun onResume() {
+        super.onResume()
+        GatewayService.start(this) // repornit la fiecare revenire: după ce se acordă permisiunile Bluetooth, pornește
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         openRequest.value = intent?.getStringExtra(AlertNotifier.EXTRA_OPEN)
+        askBatteryExemptionOnce()
         super.onCreate(savedInstanceState)
         // Lumea e doar de noapte: bare de sistem transparente cu iconițe albe.
         enableEdgeToEdge(
@@ -143,6 +153,18 @@ class MainActivity : ComponentActivity() {
                 }
               }
             }
+        }
+    }
+
+    /** Fără excepția de la optimizarea bateriei, Samsung oprește conexiunea BLE când telefonul nu se încarcă. */
+    @SuppressLint("BatteryLife")
+    private fun askBatteryExemptionOnce() {
+        val prefs = getSharedPreferences("battery", MODE_PRIVATE)
+        if (prefs.getBoolean("asked", false)) return
+        if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        runCatching {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
     }
 }

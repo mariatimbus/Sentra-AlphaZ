@@ -98,5 +98,6 @@ describe('guest mode', () => {
   it('lets a guest look around but never change anything or write a message', () => {
     for (const t of ['select_incident', 'select_zone', 'toggle_layer', 'read', 'tick'] as const) expect(guestMay({ type: t } as Action)).toBe(true)
     for (const t of ['send_message', 'create_incident', 'dispatch', 'set_status', 'ack_alert', 'pin', 'upsert', 'sync'] as const) expect(guestMay({ type: t } as Action)).toBe(false)
+    expect(guestMay({ type: 'red_vote' } as Action)).toBe(true) // runs on the guest's own simulation
   })
 })

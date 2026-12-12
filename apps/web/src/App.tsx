@@ -12,6 +12,8 @@ import { API, useLive } from './live'
 import { Emergency } from './emergency/Emergency'
 import { useOutbox } from './emergency/outbox'
 import { ZoneCodes } from './emergency/ZoneCodes'
+import { RedCardScreen } from './redcard/RedCard'
+import { RedAlarm } from './redcard/Alarm'
 import { Rail, type AdminTab, type Place } from './ui/Rail'
 
 export type View = 'map' | 'chat' | 'admin' | 'nfc'
@@ -52,8 +54,8 @@ export default function App() {
     <Store.Provider value={{ s, d }}>
       <div className={`app net-${s.network} view-${view}`}>
         <TopBar view={view} onView={setView} />
-        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} />
-        <main className="stage"><VenueMap active={view === 'map' && !emergency} /><Chat active={view === 'chat'} />{(admin || guest) && <Admin active={view === 'admin'} tab={adminTab} onTab={setAdminTab} onShowOnMap={() => setView('map')} />}{!guest && <Wristbands active={view === 'nfc'} />}</main>
+        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} redOpen={s.redCards.some((c) => c.status === 'raised')} />
+        <main className="stage"><VenueMap active={view === 'map' && !emergency && hash !== '#red-card'} /><Chat active={view === 'chat'} />{(admin || guest) && <Admin active={view === 'admin'} tab={adminTab} onTab={setAdminTab} onShowOnMap={() => setView('map')} />}{!guest && <Wristbands active={view === 'nfc'} />}</main>
         <aside className={`panel${sheet ? ' is-up' : ''}${s.selectedIncident ? ' has-sel' : ''}`} aria-label="Incidents">
           <button className="sheet-handle" onClick={() => setSheet((v) => !v)} aria-expanded={sheet}>
             <i />
@@ -65,6 +67,8 @@ export default function App() {
           <Detail key={s.selectedIncident ?? 'none'} />
         </aside>
         {emergency && <Emergency outbox={outbox} onClose={() => { location.hash = '' }} />}
+        {hash === '#red-card' && <RedCardScreen onClose={() => { location.hash = '' }} />}
+        <RedAlarm />
         {hash === '#zone-codes' && <ZoneCodes onClose={() => { location.hash = 'emergency' }} />}
       </div>
     </Store.Provider>

@@ -7,6 +7,17 @@ export type IncidentStatus =
 export type StaffStatus = 'available' | 'busy' | 'offline_unknown' | 'off_duty'
 export type Role =
   | 'staff' | 'medical_responder' | 'security_responder' | 'fire_safety' | 'logistics' | 'supervisor' | 'commander' | 'administrator'
+  | 'stage_manager' | 'sound_engineer' | 'lighting_operator' | 'screen_operator' | 'safety_officer' | 'security_chief'
+
+/** Digital red card, as the hub sends it (backend Services/RedCards.cs). */
+export interface RedCard {
+  id: string; event_id: string; zone_id: string; reason: string | null
+  raised_by: string; raised_at: string
+  status: 'raised' | 'stopped' | 'stood_down'; decided_at: string | null; stand_down_reason: string | null
+  recipient_ids: string[]
+  receipts: { staff_id: string; at: string }[]
+  votes: { staff_id: string; role: Role; at: string }[]
+}
 
 export interface Location {
   zone_id: string | null
