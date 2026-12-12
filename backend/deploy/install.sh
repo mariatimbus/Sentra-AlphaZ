@@ -35,15 +35,19 @@ rm -rf "$APP/hub.old"; [[ -d "$APP/hub" ]] && mv "$APP/hub" "$APP/hub.old"; mv "
 
 # ---- hub configuration: written once, then yours to edit
 if [[ ! -f "$CONF/gateway.key" ]]; then openssl rand -base64 32 > "$CONF/gateway.key"; chmod 600 "$CONF/gateway.key"; fi
+# signs the tokens of backend/sim (monitor, fake Pi): random per machine, never the public default
+if [[ ! -f "$CONF/simulation.secret" ]]; then openssl rand -hex 32 > "$CONF/simulation.secret"; chmod 600 "$CONF/simulation.secret"; fi
 if [[ ! -f "$CONF/hub.env" ]]; then
   cat > "$CONF/hub.env" <<EOF
 # SENTRA hub configuration. Edit, then: systemctl --user restart sentra-hub
-# SIMULATION MODE: demo event, local test login. For a real event replace the two Supabase lines with
+# SIMULATION MODE: demo event, local test login. With a Supabase project replace the JwtSecret line with
 #   Supabase__Url=https://<project>.supabase.co
-# and set Sentra__Demo=false.
+# (logins then come from Supabase; in Demo the sim tools keep working through Sentra__SimulationTokenSecret).
+# For a real event also set Sentra__Demo=false and ASPNETCORE_ENVIRONMENT=Production.
 ASPNETCORE_ENVIRONMENT=Demo
 Sentra__Demo=true
-Supabase__JwtSecret=sentra-local-simulation-secret-0123456789abcdef
+Supabase__JwtSecret=$(cat "$CONF/simulation.secret")
+Sentra__SimulationTokenSecret=$(cat "$CONF/simulation.secret")
 Urls=http://0.0.0.0:5080
 ConnectionStrings__Sentra=Data Source=$APP/data/sentra.db
 Gateway__HubSigningKeyFile=$APP/data/hub-signing-key.pem
@@ -57,10 +61,13 @@ fi
 WEB="$REPO/apps/web"
 echo "==> Installing web console dependencies"
 (cd "$WEB" && PATH="$(dirname "$NODE"):$PATH" npm install --no-audit --no-fund --silent)
-cat > "$WEB/.env.local" <<EOF
-VITE_API_URL=auto
-VITE_DEV_TOKEN=$("$PYTHON" "$REPO/backend/sim/sim.py" token)
-EOF
+if grep -q '^Supabase__Url=' "$CONF/hub.env"; then
+  # real logins: the console needs apps/web/.env with VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
+  [[ -f "$WEB/.env" ]] || echo "warning: $WEB/.env is missing (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY): the console will ask for setup"
+  echo "VITE_API_URL=auto" > "$WEB/.env.local"
+else
+  printf 'VITE_API_URL=auto\nVITE_DEV_TOKEN=%s\n' "$("$PYTHON" "$REPO/backend/sim/sim.py" token)" > "$WEB/.env.local"
+fi
 
 # ---- units
 cat > "$UNITS/sentra-hub.service" <<EOF
