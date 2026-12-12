@@ -1,6 +1,5 @@
 package app.sentra.mobile.data.gateway
 
-import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.transport.HubResults
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
@@ -22,21 +21,20 @@ class HttpGatewayTransport(
     private val status: GatewayStatus,
 ) : MessageTransport {
 
-    override suspend fun send(message: ChatMessage): SendOutcome =
-        sendBatch(listOf(message))[message.id] ?: SendOutcome.Retry("no_result")
+    override suspend fun send(envelope: Envelope): SendOutcome =
+        sendBatch(listOf(envelope))[envelope.messageId] ?: SendOutcome.Retry("no_result")
 
     /** Trimite în loturi de cel mult 200 (gateway.md) și leagă fiecare rezultat de message_id-ul lui. */
-    override suspend fun sendBatch(messages: List<ChatMessage>): Map<String, SendOutcome> {
-        if (messages.isEmpty()) return emptyMap()
+    override suspend fun sendBatch(envelopes: List<Envelope>): Map<String, SendOutcome> {
+        if (envelopes.isEmpty()) return emptyMap()
         val config = settings.load()
         val signer = settings.signer()
         if (config.hubUrl.isBlank() || !config.hasKey || signer == null) {
-            return messages.associate { it.id to SendOutcome.Retry("not_configured") }
+            return envelopes.associate { it.messageId to SendOutcome.Retry("not_configured") }
         }
         val outcomes = mutableMapOf<String, SendOutcome>()
-        for (chunk in messages.chunked(MAX_BATCH)) {
-            val envelopes = chunk.map { Envelope.forChatMessage(it, config.keyId).signedWith(signer) }
-            outcomes += postChunk(config.hubUrl, envelopes)
+        for (chunk in envelopes.chunked(MAX_BATCH)) {
+            outcomes += postChunk(config.hubUrl, chunk.map { it.copy(keyId = config.keyId).signedWith(signer) })
         }
         report(summary(outcomes.values), ok = outcomes.values.none { it !is SendOutcome.Relayed })
         return outcomes

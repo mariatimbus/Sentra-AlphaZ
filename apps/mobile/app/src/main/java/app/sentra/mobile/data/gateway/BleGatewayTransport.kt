@@ -18,7 +18,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
-import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.transport.HubResults
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
@@ -47,7 +46,7 @@ class BleGatewayTransport(
     private val mutex = Mutex()
     private var transferId = Random.nextInt(0, 0x10000)
 
-    override suspend fun send(message: ChatMessage): SendOutcome = mutex.withLock {
+    override suspend fun send(envelope: Envelope): SendOutcome = mutex.withLock {
         val config = settings.load()
         val signer = settings.signer()
         if (!config.hasKey || signer == null) return SendOutcome.Retry("not_configured")
@@ -55,7 +54,7 @@ class BleGatewayTransport(
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return fail("Bluetooth este oprit")
 
-        val envelope = Envelope.forChatMessage(message, config.keyId).signedWith(signer)
+        val signed = envelope.copy(keyId = config.keyId).signedWith(signer)
         val device = try {
             withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) }
         } catch (e: IllegalStateException) {
@@ -68,10 +67,10 @@ class BleGatewayTransport(
             val mtu = session.requestMtu(517)
             session.subscribe()
             transferId = (transferId + 1) and 0xFFFF
-            for (frame in BleGateway.split(envelope.toJson().toByteArray(Charsets.UTF_8), transferId, mtu)) {
+            for (frame in BleGateway.split(signed.toJson().toByteArray(Charsets.UTF_8), transferId, mtu)) {
                 session.write(frame)
             }
-            val reply = withTimeoutOrNull(RESULT_TIMEOUT_MS) { session.awaitResult(message.id) }
+            val reply = withTimeoutOrNull(RESULT_TIMEOUT_MS) { session.awaitResult(envelope.messageId) }
                 ?: return fail("gateway-ul nu a răspuns; se reîncearcă")
             val outcome = HubResults.outcome(reply.result, reply.reason, viaGateway = true)
             status.report("${device.name ?: "gateway"}: ${reply.result}${reply.reason?.let { " ($it)" } ?: ""}", ok = outcome is SendOutcome.Relayed)
