@@ -50,6 +50,8 @@ REPORTS = [
     ("infrastructure", "normal", "Light tower flickering, cable looks damaged"),
     ("logistics", "low", "Water station running out of cups"),
 ]
+ROLE_DEPTS = {"medical_responder": ["medical"], "security_responder": ["security"], "fire_safety": ["fire_safety"],
+              "logistics": ["logistics"], "supervisor": ["security"]}
 CHAT = ["On my way", "Need one more person here", "Area is calm now", "Can someone bring a radio?",
         "Queue at the gate is getting long", "Medical tent is full", "Checking it now", "Copy that"]
 
@@ -95,7 +97,7 @@ def hub_verifier(hub):
 
 
 def run_pi(a):
-    key = base64.b64decode(open(os.path.join(HERE, "gateway.key")).read().strip())
+    key = base64.b64decode(open(a.key).read().strip())
     tok = admin_token()
     ev = http(a.hub, "GET", f"/api/events/{EVENT}", token=tok)
     staff = http(a.hub, "GET", f"/api/staff?event_id={EVENT}", token=tok)
@@ -118,7 +120,8 @@ def run_pi(a):
             print(f"{datetime.now():%H:%M:%S}  {line}", flush=True)
 
     def make():
-        s = random.choice(staff)["id"]
+        who = random.choice(staff)
+        s = who["id"]
         r = random.random()
         if r < 0.45:
             z = random.choice(zones)
@@ -130,7 +133,9 @@ def run_pi(a):
             st = random.choice(["available", "available", "busy", "off_duty"])
             return envelope(key, s, "status", {"status": st}), f"status    {names[s]} -> {st}"
         if r < 0.88:
-            ch = random.choice([c for c in channels if c["name"] != "announcements"])  # admins only
+            depts = {d for role in who["roles"] for d in ROLE_DEPTS.get(role, [])}
+            ch = random.choice([c for c in channels if not c["admin_only"] and c["name"] != "announcements"
+                                and (c["department"] is None or c["department"] in depts)])  # the hub enforces channel rules
             body = random.choice(CHAT)
             return envelope(key, s, "message", {"body": body}, channel=ch["id"]), f"message   {names[s]} in #{ch['name']}: {body}"
         if r < 0.97:
@@ -187,6 +192,9 @@ def run_pi(a):
                 say(f"{C['c']}{C['b']}BLE OUT{C['x']}{C['c']}   -> {to}: {what}{C['x']}")
                 threading.Thread(target=phone_reacts, args=(env,), daemon=True).start()
             cursor = body["next_after"]
+            if body.get("latest_seq", cursor) < cursor:      # hub database was reset
+                say(f"{C['y']}downlink: hub outbox restarted, resetting cursor{C['x']}")
+                cursor = 0
             open(cursor_file, "w").write(str(cursor))   # survives a Pi restart
 
     threading.Thread(target=downlink, daemon=True).start()
@@ -269,6 +277,9 @@ if __name__ == "__main__":
     p.add_argument("mode", choices=["pi", "monitor", "token"])
     p.add_argument("--hub", default="http://localhost:5080")
     p.add_argument("--speed", type=float, default=1.0)
+    installed = os.path.expanduser("~/.config/sentra/gateway.key")  # backend/deploy/install.sh
+    p.add_argument("--key", default=installed if os.path.exists(installed) else os.path.join(HERE, "gateway.key"),
+                   help="gateway key file (default: the installed hub's, else the one run_hub.sh made)")
     args = p.parse_args()
     sys.stdout.reconfigure(line_buffering=True)
     if args.mode == "token":

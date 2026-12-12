@@ -12,6 +12,8 @@ Needs .NET 10 SDK, Python 3 (standard library only), Node 22+.
 
 ## 1. Hub
 
+Already installed as a service with `backend/deploy/install.sh`? Skip this step: the hub runs on :5080, the console on :5173, and `sim.py pi` uses the installed gateway key. Otherwise:
+
 ```bash
 backend/sim/run_hub.sh
 ```

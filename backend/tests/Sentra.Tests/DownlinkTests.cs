@@ -90,6 +90,14 @@ public class DownlinkTests : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task A_cursor_beyond_the_hub_shows_up_as_latest_seq_below_it()
+    {
+        var r = await (await app.CreateClient().SendAsync(Pull(1_000_000))).Read();
+        Assert.True(r.GetProperty("latest_seq").GetInt64() < 1_000_000); // the gateway resets its cursor to 0
+        Assert.Equal(1_000_000, r.GetProperty("next_after").GetInt64());
+    }
+
+    [Fact]
     public async Task Console_message_goes_down_signed_by_the_hub_and_comes_back_delivered()
     {
         var start = await Last();

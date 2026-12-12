@@ -7,7 +7,9 @@ import { EVENT_ID, zoneById } from './data/venue'
 import type { Action, State } from './store'
 import type { AiAnalysis, CrowdForecast, Incident, Message, Staff, TimelineEntry } from './types'
 
-export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || null
+const apiSetting = (import.meta.env.VITE_API_URL as string | undefined)?.trim()
+/** "auto": the hub on port 5080 of whatever host served this page, so phones and laptops on the LAN need no fixed IP */
+export const API = apiSetting === 'auto' ? `${location.protocol}//${location.hostname}:5080` : apiSetting?.replace(/\/$/, '') || null
 
 const token = async () => devToken ?? (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
 
