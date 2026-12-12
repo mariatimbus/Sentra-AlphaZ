@@ -71,7 +71,7 @@ export type Action =
   | { type: 'read'; key: string }
   // live mode (live.ts): server state in, server errors out
   | { type: 'sync'; incidents: Incident[]; staff: Staff[]; crowd: CrowdForecast[]; messages: Message[] }
-  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses'] }
+  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses']; crowd?: CrowdForecast[] }
   | { type: 'timeline'; incidentId: string; entries: TimelineEntry[] }
   | { type: 'fail'; error: string }
 
@@ -213,6 +213,7 @@ export function reducer(s: State, a: Action): State {
       staff: a.staff ? merge(s.staff, a.staff) : s.staff,
       messages: a.messages ? sortByTime(merge(s.messages, a.messages)) : s.messages,
       analyses: a.analyses ? merge(s.analyses, a.analyses) : s.analyses,
+      crowd: a.crowd ?? s.crowd, // whole set: forecasts have no id
       lastSync: Date.now(),
     }
     case 'timeline': return { ...s, timeline: [...s.timeline.filter((e) => e.incident_id !== a.incidentId), ...a.entries] }

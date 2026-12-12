@@ -32,7 +32,7 @@ function CameraRig({ controls }: { controls: React.RefObject<CameraControls | nu
   return null
 }
 
-export function VenueMap({ active = true }: { active?: boolean }) {
+export function VenueMap({ active = true, badge }: { active?: boolean; badge?: string }) {
   const controls = useRef<CameraControls>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const { s, d } = useStore()
@@ -96,7 +96,7 @@ export function VenueMap({ active = true }: { active?: boolean }) {
         {mode !== 'walk' && <CameraRig controls={controls} />}
       </Canvas>
 
-      {!s.live && <div className="map-hud map-hud--tl"><span className="sim-badge" title="Synthetic demo data">SIMULATION</span></div>}
+      {(badge || !s.live) && <div className="map-hud map-hud--tl"><span className="sim-badge" title={badge ? 'Hypothetical scenario, not the live situation' : 'Synthetic demo data'}>{badge ?? 'SIMULATION'}</span></div>}
 
       {mode !== 'drone' && (
         <button className="mode-pill" onClick={() => setMode('drone')}>
