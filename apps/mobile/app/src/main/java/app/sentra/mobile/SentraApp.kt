@@ -3,6 +3,7 @@ package app.sentra.mobile
 import android.app.Application
 import android.provider.Settings
 import app.sentra.mobile.data.ChatRepository
+import app.sentra.mobile.data.ReportRepository
 import app.sentra.mobile.data.db.SentraDatabase
 import app.sentra.mobile.data.gateway.BleGatewayTransport
 import app.sentra.mobile.data.gateway.GatewaySettings
@@ -20,6 +21,8 @@ class SentraApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     lateinit var chatRepository: ChatRepository
+        private set
+    lateinit var reportRepository: ReportRepository
         private set
     lateinit var gatewaySettings: GatewaySettings
         private set
@@ -41,6 +44,7 @@ class SentraApp : Application() {
         val me = DemoData.identity(gatewaySettings.load().staffId)
         val db = SentraDatabase.create(this)
         chatRepository = ChatRepository(db.messageDao(), transport, me)
+        reportRepository = ReportRepository(db.reportDao(), transport, me)
 
         appScope.launch {
             chatRepository.seedIfEmpty()
@@ -50,7 +54,10 @@ class SentraApp : Application() {
         // Prima verificare e imediată, ca mesajele rămase după un restart să plece fără să aștepte.
         appScope.launch {
             while (true) {
-                if (gatewaySettings.load().isComplete) runCatching { chatRepository.flushOutbox() }
+                if (gatewaySettings.load().isComplete) {
+                    runCatching { reportRepository.flushOutbox() } // SOS și rapoarte înaintea chatului
+                    runCatching { chatRepository.flushOutbox() }
+                }
                 delay(OUTBOX_TICK_MS)
             }
         }

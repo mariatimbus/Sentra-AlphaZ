@@ -1,6 +1,5 @@
 package app.sentra.mobile.data.gateway
 
-import app.sentra.mobile.data.model.ChatMessage
 import app.sentra.mobile.data.transport.MessageTransport
 import app.sentra.mobile.data.transport.SendOutcome
 
@@ -10,13 +9,13 @@ class SwitchingTransport(
     private val ble: MessageTransport,
     private val wifi: MessageTransport,
 ) : MessageTransport {
-    override suspend fun send(message: ChatMessage): SendOutcome = when (settings.load().mode) {
-        TransportMode.BLE -> ble.send(message)
-        TransportMode.WIFI -> wifi.send(message)
+    override suspend fun send(envelope: Envelope): SendOutcome = when (settings.load().mode) {
+        TransportMode.BLE -> ble.send(envelope)
+        TransportMode.WIFI -> wifi.send(envelope)
     }
 
-    override suspend fun sendBatch(messages: List<ChatMessage>): Map<String, SendOutcome> = when (settings.load().mode) {
-        TransportMode.BLE -> ble.sendBatch(messages)
-        TransportMode.WIFI -> wifi.sendBatch(messages)
+    override suspend fun sendBatch(envelopes: List<Envelope>): Map<String, SendOutcome> = when (settings.load().mode) {
+        TransportMode.BLE -> ble.sendBatch(envelopes)
+        TransportMode.WIFI -> wifi.sendBatch(envelopes)
     }
 }

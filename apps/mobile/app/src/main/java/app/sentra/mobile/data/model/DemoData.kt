@@ -39,6 +39,25 @@ object DemoData {
 
     val channelById: Map<String, Channel> = channels.associateBy { it.id }
 
+    /** Din backend/src/Sentra.Api/Data/demo-zones.json. */
+    val zones = listOf(
+        Zone("00000000-0000-0000-0000-000000000201", "MAIN", "Main Stage"),
+        Zone("00000000-0000-0000-0000-000000000202", "ESSENCE", "Essence Stage"),
+        Zone("00000000-0000-0000-0000-000000000203", "FOOD", "Restaurants"),
+        Zone("00000000-0000-0000-0000-000000000204", "CHECK-IN", "Check-in · beach"),
+        Zone("00000000-0000-0000-0000-000000000205", "VIP", "VIP platform"),
+        Zone("00000000-0000-0000-0000-000000000206", "MED", "Hospital"),
+        Zone("00000000-0000-0000-0000-000000000207", "HQ", "Staff HQ"),
+        Zone("00000000-0000-0000-0000-000000000208", "CAMP", "Camping"),
+        Zone("00000000-0000-0000-0000-000000000209", "CAMP IN", "Camping check-in"),
+        Zone("00000000-0000-0000-0000-000000000210", "FUN", "Ferris wheel"),
+        Zone("00000000-0000-0000-0000-000000000211", "TRAM", "Tram Stage"),
+        Zone("00000000-0000-0000-0000-000000000212", "PARK", "Parking"),
+        Zone("00000000-0000-0000-0000-000000000213", "ENTRY", "Entrance from Costinești"),
+    )
+
+    val zoneById: Map<String, Zone> = zones.associateBy { it.id }
+
     /** Un mesaj primit în General, marcat SIMULARE, ca lista să nu fie goală la prima pornire. */
     fun seedMessages(now: Instant): List<ChatMessage> = listOf(
         ChatMessage(
