@@ -6,6 +6,5 @@ dist
 .impeccable
 ios
 e2e
-scripts
 test-results
 playwright-report
