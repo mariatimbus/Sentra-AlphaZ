@@ -9,5 +9,6 @@ exec env \
   ASPNETCORE_ENVIRONMENT=Demo \
   Supabase__JwtSecret="$(cat "$HOME/.config/sentra/simulation.secret" 2>/dev/null || echo sentra-local-simulation-secret-0123456789abcdef)" \
   Gateway__Keys__pi1="$(cat "$HERE/gateway.key")" \
+  Gateway__KeyEvents__pi1=00000000-0000-0000-0000-000000000001 \
   ConnectionStrings__Sentra="Data Source=$HERE/sentra-sim.db" \
   dotnet run --project src/Sentra.Api

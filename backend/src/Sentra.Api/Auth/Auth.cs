@@ -18,6 +18,7 @@ public static class SupabaseAuth
 
     public static void AddSupabaseAuth(this WebApplicationBuilder b)
     {
+        SimulationGuard.Check(b.Environment, b.Configuration);
         var url = b.Configuration["Supabase:Url"]?.TrimEnd('/');
         var secret = b.Configuration["Supabase:JwtSecret"]; // legacy HS256 projects and tests
         if (string.IsNullOrEmpty(url) && string.IsNullOrEmpty(secret))
@@ -61,6 +62,22 @@ public static class SupabaseAuth
             .SetFallbackPolicy(new Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
             .AddPolicy(AdminPolicy, p => p.RequireClaim("app_role", "admin"));
         b.Services.AddScoped<CurrentUser>();
+    }
+}
+
+/// The local simulation tools (backend/sim), the demo event and the demo supervisor exist only in the Development and Demo environments.
+/// Anywhere else the flag and the secret are refused at startup, so a live deployment cannot accept a simulation token,
+/// seed demo data or create a demo supervisor by configuration alone.
+public static class SimulationGuard
+{
+    public static bool Allowed(IHostEnvironment env) => env.IsDevelopment() || env.IsEnvironment("Demo");
+
+    public static void Check(IHostEnvironment env, IConfiguration cfg)
+    {
+        if (Allowed(env)) return;
+        if (cfg.GetValue("Sentra:Demo", false) || !string.IsNullOrEmpty(cfg["Sentra:SimulationTokenSecret"]))
+            throw new InvalidOperationException(
+                $"Sentra:Demo and Sentra:SimulationTokenSecret are accepted only when ASPNETCORE_ENVIRONMENT is Development or Demo (it is {env.EnvironmentName}). Remove both for a live deployment.");
     }
 }
 
@@ -111,7 +128,14 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     public string Id => P.FindFirstValue("sub") ?? throw new InvalidOperationException("No subject.");
     public string? Email => P.FindFirstValue("email");
     public AppRole Role => P.FindFirstValue("app_role") == "admin" ? AppRole.Admin : AppRole.Volunteer;
+    /// Platform administration only (create events, import staff). It grants no event data: see IsEventAdmin and CanAccess (model B).
     public bool IsAdmin => Role == AppRole.Admin;
+
+    private static readonly string[] EventAdminRoles = ["supervisor", "commander", "administrator"];
+
+    /// Event administration is a grant for one event: a platform administrator whose staff record in that event is a supervisor, commander or administrator.
+    public async Task<bool> IsEventAdmin(Guid eventId) =>
+        IsAdmin && await StaffIn(eventId) is { } s && s.Roles.Intersect(EventAdminRoles).Any();
 
     /// Staff record of this account in the event. First use links it by email (accounts are matched case-insensitively).
     public async Task<Staff?> StaffIn(Guid eventId)
@@ -149,6 +173,6 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
         return s;
     }
 
-    /// Admins see every event; others only events where they are staff (M2-22 isolation).
-    public async Task<bool> CanAccess(Guid eventId) => await db.Events.AnyAsync(e => e.Id == eventId) && (IsAdmin || await StaffIn(eventId) is not null);
+    /// Only events where the caller is staff (M2-22 isolation). A platform administrator without a staff record in the event has no access to it.
+    public async Task<bool> CanAccess(Guid eventId) => await db.Events.AnyAsync(e => e.Id == eventId) && await StaffIn(eventId) is not null;
 }

@@ -49,9 +49,11 @@ public class Incidents(SentraDb db, Notifier notify, TimeProvider clock)
             return Http.Fail(409, "invalid_transition", $"Cannot assign an incident that is {AuditLog.Name(i.Status)}.");
         var s = await db.Staff.FindAsync(r.StaffId);
         if (s is null || s.EventId != i.EventId) return Http.Fail(400, "invalid", "staff_id is not staff of this event.");
-        var ev = await db.Events.FindAsync(i.EventId);
         if (s.Status != StaffStatus.Available) return Http.Fail(409, "staff_unavailable", $"{s.DisplayName} is {AuditLog.Name(s.Status)}.");
-        if ((Now - s.Location.ObservedAt).TotalSeconds > ev!.StaleLocationSeconds) return Http.Fail(409, "staff_unreachable", $"{s.DisplayName} has not reported a position for {(int)(Now - s.Location.ObservedAt).TotalMinutes} min.");
+        // medical incidents: role medical_responder and qualification first_aid are mandatory, with no override. Position age never blocks an assignment (it only orders advice).
+        // Other categories have no approved assignment policy yet; none is invented here.
+        if (i.Category == Category.Medical && DispatchPolicy.Blockers(i, s).Where(b => b.StartsWith("ROLE_MISSING") || b.StartsWith("QUALIFICATION_MISSING")).ToList() is { Count: > 0 } missing)
+            return Http.Fail(409, "staff_ineligible", $"{s.DisplayName} cannot be assigned to a medical incident: {string.Join(" ", missing)}");
         // M2-10: never two open incidents on one responder
         if (await db.Incidents.AnyAsync(x => x.AssigneeId == s.Id && x.Id != i.Id && x.Status != IncidentStatus.Resolved && x.Status != IncidentStatus.Cancelled))
             return Http.Fail(409, "staff_busy", $"{s.DisplayName} already holds another open incident.");

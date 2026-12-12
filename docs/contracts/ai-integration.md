@@ -5,6 +5,9 @@ reconciliation is not closed** until the acceptance tests in [ai-contract-accept
 [m2-consumer/](m2-consumer/README.md) is accepted by the edge backend owner, and the contract is published through an approved pull request
 into `integration/i2`.
 
+Note: statements below about the edge backend client (sections 6.2, 7 and 10) describe the state before the final integration; the current state is in
+[final-integration-status.md](final-integration-status.md).
+
 This document accompanies `shared/api/ai.openapi.yaml` (version 0.3.0). The OpenAPI file is the machine-readable contract; this document explains
 what the released implementation does, what the edge backend (M2) must do as the caller, and which work remains. Behaviour the implementation does not
 have today is never described here as current behaviour: it appears only as an obligation, and is marked as such.
