@@ -25,7 +25,7 @@ Fonturile (Anton, Montserrat, JetBrains Mono) sunt în `public/fonts/`; bundle-u
 - Admin → **Insights** (doar în modul live, citește jurnalul de audit al backend-ului): statistici post-eveniment (M4-19: timpi de răspuns median/P90, escaladări, override-uri, ce date lipsesc) și **Black box** (M4-20: fiecare schimbare a unui incident, cine a făcut-o și starea exactă a incidentului după fiecare pas, prin `/replay`).
 - Admin → **What-if** (M4-18, digital twin): o copie privată a situației de acum, pe o hartă separată cu ramă punctată magenta și eticheta WHAT-IF. Aplici scenarii (aglomerație +X% într-o zonă, N responderi indisponibili, incident nou) și compari „Now / What-if”: zone peste 90% din capacitate, incidente pe care nu le poate prelua nimeni, timpul median până la incident, responderi disponibili. Nimic nu ajunge în store-ul echipei sau la server (`src/twin.ts`, testat în `twin.test.ts`). Fără prognoze de la serviciul AI, aglomerația de pornire e sintetică și scrie asta.
 - Admin → **Insights → Export** (M4-22, merge și în demo): descarcă un raport JSON și un CSV cu incidentele. Raportul conține SHA-256 al propriului conținut și al CSV-ului, iar **Verify a report** recalculează amprentele: orice fișier modificat e respins. Datele demo sunt marcate `"data_source": "simulation"` (`src/report.ts`, testat în `report.test.ts`; SHA-256 propriu, pentru că `crypto.subtle` lipsește pe `http://<ip-lan>`).
-- **Landing page** la `/about` (M4-22): ce e SENTRA, cum ajunge un raport la supervizor, ce face AI-ul și ce nu, ce a fost testat și ce nu. Publică, fără login; are link din ecranul de autentificare și nu încarcă consola.
+- **Landing page** la `/` (și `/about`), consola la `/app` (M4-22): ce e SENTRA, cum ajunge un raport la supervizor, ce face AI-ul și ce nu, ce a fost testat și ce nu. Publică, fără login; are link din ecranul de autentificare și nu încarcă consola.
 - **Guest mode**: „Look around as a guest” pe ecranul de login. Fără cont, doar citire, numai pe date simulate (nu se conectează la backend și nu citește din Supabase): fără mesaje, raportare, dispecerat, confirmări, Admin sau Wristbands (`guestMay` în `src/store.ts`).
 - **Deploy (Vercel)**: https://sentra-command-center.vercel.app, proiectul `sentra-command-center`. Din `apps/web`: `npx vercel deploy --prod`. Pe Vercel sunt setate doar `VITE_SUPABASE_URL` și cheia publică `VITE_SUPABASE_ANON_KEY`; `VITE_API_URL` lipsește, deci site-ul public rulează pe simulare.
 - Admin → People → **Import staff from CSV** (M4-21, doar live): adaugă sau actualizează staff; emailul leagă contul Supabase al persoanei la primul login, ceea ce îi dă acces la eveniment.
@@ -40,3 +40,13 @@ Două moduri, alese de `VITE_API_URL` din `.env`:
 În ambele moduri ranking-ul de dispatch afișat e regula locală din `store.ts`; backend-ul verifică oricum repartizarea (disponibil, poziție recentă, liber).
 
 Paleta vine de pe beach-please.ro; fontul lor de display („gravity”) este licențiat, așa că folosim Anton ca înlocuitor liber.
+
+## Fotografie → incident
+
+Formularul **Report incident** acceptă fotografii pentru clasificare locală cu CLIP și estomparea fețelor cu MediaPipe. Completează automat tipul, prioritatea și descrierea când rezultatul este suficient de clar; staff-ul verifică și corectează înainte de creare. Fotografia nu este încărcată pe server. Vezi [fluxul, modelele și limitele de protecție a datelor](../../docs/photo-incidents.md).
+
+## Client iOS
+
+Clientul pentru iPhone este în [ios/README.md](ios/README.md). Rulează `npm run ios:sync` și `npm run ios:open` pentru Xcode.
+
+[Demo cu două telefoane](../../docs/demo/README.md): `npm run demo:record`, cu serverul preview pornit și ffmpeg instalat. Verificarea rutelor și a interfeței de telefon: `npm run test:e2e`.

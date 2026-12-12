@@ -1,4 +1,4 @@
-// Public landing at /about. The console lives at /.
+// Public landing at / (also /about). The console lives at /app.
 // Public and static; it loads none of the console (no map, no auth).
 import { ArrowRight, MonitorSmartphone, RadioTower, Server, ShieldCheck, Smartphone } from 'lucide-react'
 import './landing.css'
@@ -11,6 +11,7 @@ const PATH = [
 ]
 
 const FEATURES: [string, string][] = [
+  ['Photo → incident', 'On-device photo analysis suggests fire, a fight, a person down or a spill. Detected faces are obscured locally; staff review and send only the text report.'],
   ['Live venue map', 'Incidents, responders, crowd forecast and mesh links on a 3D map of the grounds, with walking routes that keep to the paths.'],
   ['Alerts that stay put', 'Critical alerts remain on screen through every filter until someone acknowledges them.'],
   ['Dispatch', 'Responders ranked by role, availability and distance, with the reason each one was or was not suggested.'],
@@ -39,8 +40,8 @@ export function Landing() {
   return (
     <div className="landing">
       <header className="l-top">
-        <a className="brand" href="/about" aria-label="SENTRA, about"><span className="brand-mark">SENTRA</span><span className="brand-event">Beach, Please!</span></a>
-        <a className="btn btn--primary" href="/">Open the console<ArrowRight size={16} /></a>
+        <a className="brand" href="/" aria-label="SENTRA, about"><span className="brand-mark">SENTRA</span><span className="brand-event">Beach, Please!</span></a>
+        <a className="btn btn--primary" href="/app">Open the console<ArrowRight size={16} /></a>
       </header>
 
       <main>
@@ -52,7 +53,7 @@ export function Landing() {
             Beach, Please! at Nibiru, Costinești, with simulated data.
           </p>
           <p className="l-actions">
-            <a className="btn btn--primary btn--big" href="/">Open the console<ArrowRight size={18} /></a>
+            <a className="btn btn--primary btn--big" href="/app">Open the console<ArrowRight size={18} /></a>
             <a className="btn btn--big" href="#evidence">What has been tested</a>
           </p>
           <figure className="l-shot">
@@ -62,6 +63,16 @@ export function Landing() {
             </picture>
             <figcaption>The command center with simulated incidents. Every demo screen is labelled <b>SIMULATION</b>.</figcaption>
           </figure>
+        </section>
+
+        <section className="l-demo" aria-labelledby="demo-h">
+          <h2 id="demo-h">SENTRA on two phones</h2>
+          <p>Watch the venue map, incident details and team chat in the mobile interface. Recorded from the app in read-only guest mode, with simulated data.</p>
+          <video controls playsInline preload="none" poster="/demo/two-phones-poster.png" width={1920} height={1080} aria-label="SENTRA demo with two phone screens">
+            <source src="/demo/sentra-two-phones.mp4" type="video/mp4" />
+            <a href="/demo/sentra-two-phones.mp4">Download the demo video</a>
+          </video>
+          <p className="l-note">A browser recording in phone frames. This does not demonstrate Bluetooth or message transmission between physical devices.</p>
         </section>
 
         <section className="l-path" aria-labelledby="path-h">
@@ -109,7 +120,7 @@ export function Landing() {
 
       <footer className="l-foot">
         <p>SENTRA is an independent hackathon project, not an official Beach, Please! service. The venue layout and all data shown are for demonstration.</p>
-        <a className="btn" href="/">Open the console<ArrowRight size={16} /></a>
+        <a className="btn" href="/app">Open the console<ArrowRight size={16} /></a>
       </footer>
     </div>
   )

@@ -79,7 +79,7 @@ function Shell({ children, step }: { children: ReactNode; step?: string }) {
         {step && <p className="gate-step">{step}</p>}
         {children}
       </div>
-      <a className="gate-about" href="/about">What is SENTRA?</a>
+      <a className="gate-about" href="/">What is SENTRA?</a>
     </main>
   )
 }
@@ -169,7 +169,7 @@ function WristbandStep({ profile, onOk, onSignOut }: { profile: Profile; onOk: (
       </button>}
       <form className="gate-form" onSubmit={(e) => { e.preventDefault(); setErr(''); void check(code) }}>
         <label>{nfc ? 'Or type the wristband code' : 'Wristband code'}<input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" spellCheck={false} autoFocus={!nfc} /></label>
-        {!nfc && <button className="btn btn--primary btn--big" disabled={state === 'checking' || !code.trim()}>Verify</button>}
+        <button className="btn btn--primary btn--big" disabled={state === 'checking' || !code.trim()}>Verify</button>
       </form>
       {err && <p className="form-err" role="alert">{err}</p>}
       <button className="link" onClick={onSignOut}>Not {profile.email}? Sign out</button>

@@ -31,6 +31,12 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #root { height: 100%; }
+html.native-ios { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+html.native-ios .app, html.native-ios .gate { height: calc(100dvh - env(safe-area-inset-top)); min-height: 0; }
+html.native-ios .gate { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+@media (max-width: 760px) {
+  html.native-ios input, html.native-ios textarea, html.native-ios select { font-size: 16px; }
+}
 body { background: var(--bg); color: var(--label); font: 500 13px/1.45 var(--ui); -webkit-font-smoothing: antialiased; overflow: hidden; }
 /* film grain, as on the festival site */
 body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 100; opacity: .14; mix-blend-mode: overlay;
@@ -98,7 +104,16 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; colo
 .tag-sim { font: 700 9.5px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--magenta); border: 1px solid #e24cf866; padding: 2px 6px; border-radius: 999px; }
 
 /* ---------- report form (popover) ---------- */
-.report-form { position: absolute; right: 0; top: 44px; z-index: 50; width: 320px; padding: 18px; display: grid; gap: 12px; background: var(--surface-2);
+.photo-report { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--edge-2); border-radius: 12px; }
+.photo-report h4 { display: flex; align-items: center; gap: 8px; }
+.photo-pick { position: relative; flex-direction: row; overflow: hidden; }
+.photo-pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.photo-pick:focus-within { box-shadow: var(--focus); }
+.photo-preview { width: 100%; overflow: hidden; border-radius: 8px; cursor: crosshair; }
+.photo-preview img { display: block; width: 100%; height: auto; }
+.photo-review { display: flex; flex-direction: row; align-items: start; gap: 8px; }
+.photo-review input { flex: none; margin-top: 3px; }
+.report-form { position: absolute; right: 0; top: 44px; z-index: 50; width: min(420px, 100vw); max-height: calc(100dvh - 76px); overflow-y: auto; padding: 18px; display: grid; gap: 12px; background: var(--surface-2);
   border: 1px solid var(--edge-2); border-radius: 14px; box-shadow: var(--depth), 0 24px 60px -10px #000; animation: pop .25s var(--ease); }
 .report-form h3 { font: 400 20px var(--display); text-transform: uppercase; }
 .report-form .row { display: flex; justify-content: flex-end; gap: 8px; }

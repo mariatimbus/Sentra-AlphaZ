@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { PhotoReport } from './PhotoReport'
+import type { Suggestion } from '../photo/policy'
 import { LayoutList, LogOut, Map as MapIcon, MessageCircle, Nfc, Pause, Play, Plus, Wifi, WifiOff, X } from 'lucide-react'
 import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState, type ReportAt } from '../store'
 import { keyOf } from '../data/chat'
@@ -75,6 +77,11 @@ function ReportForm({ onDone }: { onDone: () => void }) {
   const [priority, setPriority] = useState<Priority | ''>('')
   const [zoneId, setZone] = useState(ZONES[0].id)
   const [description, setDesc] = useState('')
+  const [photoBlocked, setPhotoBlocked] = useState(false)
+  const photoSuggestion = useCallback((suggestion: Suggestion) => {
+    setCategory(suggestion.category); setPriority(suggestion.priority)
+    setDesc(`${suggestion.description}\nPhoto-assisted suggestion from an on-device model. Staff must verify the scene.`)
+  }, [])
   const [err, setErr] = useState('')
   useEffect(() => () => d({ type: 'pin', active: false, at: null }), [d]) // drop the pin when the form closes
   const pin: ReportAt | null = s.pin ? { x: s.pin[0], z: s.pin[1], accuracy: null, source: 'manual' } : null
@@ -102,7 +109,8 @@ function ReportForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="report-form" noValidate onSubmit={(e) => {
       e.preventDefault()
-      if (!category || !priority) return setErr('Choose a category and a priority; the supervisor decides these, not the form.')
+      if (photoBlocked) return setErr('Wait for photo analysis and review the protected photo, or remove it to report manually.')
+      if (!category || !priority) return setErr('Choose a category and a priority; review any photo suggestion before sending.')
       if (where === 'gps' && !gps) return setErr(locating ? 'Still finding your location…' : 'No location yet. Try again or pin the spot on the map.')
       if (where === 'pin' && !pin) return setErr('Pin the spot on the map first.')
       if (description.trim().length < 5) return setErr('Describe what happened (at least 5 characters).')
@@ -110,11 +118,12 @@ function ReportForm({ onDone }: { onDone: () => void }) {
       onDone()
     }}>
       <h3>New incident</h3>
-      <label>Category<select required value={category} onChange={(e) => { setCategory(e.target.value as Category); setErr('') }}>
+      <PhotoReport onSuggestion={photoSuggestion} onBlocked={setPhotoBlocked} />
+      <label>Category<select aria-label="Category" required value={category} onChange={(e) => { setCategory(e.target.value as Category); setErr('') }}>
         <option value="" disabled>Choose…</option>
         {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select></label>
-      <label>Priority<select required value={priority} onChange={(e) => { setPriority(e.target.value as Priority); setErr('') }}>
+      <label>Priority<select aria-label="Priority" required value={priority} onChange={(e) => { setPriority(e.target.value as Priority); setErr('') }}>
         <option value="" disabled>Choose…</option>
         {(['critical', 'urgent', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
       </select></label>
@@ -133,9 +142,9 @@ function ReportForm({ onDone }: { onDone: () => void }) {
           <p className="hint" aria-live="polite">{at ? `${zoneAt(at.x, at.z).name} · ${at.source === 'gps' ? `GPS ±${at.accuracy} m` : 'pinned on the map'}` : where === 'gps' ? (locating ? 'Finding your location…' : 'No location yet.') : 'No pin yet.'}</p>
         )}
       </fieldset>
-      <label>What happened<textarea rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
+      <label>What happened<textarea aria-label="What happened" rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
       {err && <p className="form-err" role="alert">{err}</p>}
-      <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary">Create</button></div>
+      <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary" disabled={photoBlocked}>Create</button></div>
     </form>
   )
 }
