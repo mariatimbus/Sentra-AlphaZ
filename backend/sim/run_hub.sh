@@ -4,7 +4,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 [ -f "$HERE/gateway.key" ] || openssl rand -base64 32 > "$HERE/gateway.key"
-cd "$HERE/../backend"
+cd "$HERE/.."
 exec env \
   ASPNETCORE_ENVIRONMENT=Demo \
   Supabase__JwtSecret="sentra-local-simulation-secret-0123456789abcdef" \
