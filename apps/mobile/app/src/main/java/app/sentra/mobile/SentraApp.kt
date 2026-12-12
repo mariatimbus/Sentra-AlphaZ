@@ -1,0 +1,49 @@
+package app.sentra.mobile
+
+import android.app.Application
+import android.provider.Settings
+import app.sentra.mobile.data.ChatRepository
+import app.sentra.mobile.data.db.SentraDatabase
+import app.sentra.mobile.data.gateway.GatewaySettings
+import app.sentra.mobile.data.gateway.HttpGatewayTransport
+import app.sentra.mobile.data.model.DemoData
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class SentraApp : Application() {
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    lateinit var chatRepository: ChatRepository
+        private set
+    lateinit var gatewaySettings: GatewaySettings
+        private set
+    lateinit var hubTransport: HttpGatewayTransport
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        gatewaySettings = GatewaySettings(this)
+        val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty().take(8)
+        hubTransport = HttpGatewayTransport(gatewaySettings, gatewayId = "android-$androidId")
+        // Identitatea se alege în Setări și se aplică la repornirea aplicației.
+        val me = DemoData.identity(gatewaySettings.load().staffId)
+        val db = SentraDatabase.create(this)
+        chatRepository = ChatRepository(db.messageDao(), hubTransport, me)
+
+        appScope.launch { chatRepository.seedIfEmpty() }
+        // Store-and-forward: reîncearcă periodic mesajele rămase în coadă (hub oprit, Wi-Fi pierdut).
+        appScope.launch {
+            while (true) {
+                delay(RETRY_INTERVAL_MS)
+                if (gatewaySettings.load().isComplete) runCatching { chatRepository.flushOutbox() }
+            }
+        }
+    }
+
+    private companion object {
+        const val RETRY_INTERVAL_MS = 15_000L
+    }
+}
