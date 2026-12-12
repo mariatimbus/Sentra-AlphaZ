@@ -1,7 +1,7 @@
 // Live mode: when VITE_API_URL is set the console reads and writes the SENTRA backend (backend/) instead of the simulation.
 import { useCallback, useEffect, useRef, type Dispatch } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
-import { supabase } from './auth/supabase'
+import { devToken, supabase } from './auth/supabase'
 import { setChat, ME, type ApiChannel } from './data/chat'
 import { EVENT_ID, zoneById } from './data/venue'
 import type { Action, State } from './store'
@@ -9,7 +9,7 @@ import type { AiAnalysis, CrowdForecast, Incident, Message, Staff, TimelineEntry
 
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || null
 
-const token = async () => (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
+const token = async () => devToken ?? (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(API + path, {
