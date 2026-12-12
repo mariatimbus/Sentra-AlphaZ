@@ -1,3 +1,5 @@
 queue.jsonl
+downlink.jsonl
 .venv/
 __pycache__/
+*.key
