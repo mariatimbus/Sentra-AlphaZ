@@ -663,3 +663,12 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; colo
 
 /* admins get four tabs plus sign-out: on narrow phones the wordmark yields so nothing is pushed off-screen */
 @media (max-width: 369px) { .topbar .brand { display: none; } }
+
+/* ---------- report location ---------- */
+.report-form .where { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.report-form .where legend { padding: 0; margin-bottom: 6px; color: var(--label-2); font-size: 12px; font-weight: 600; }
+.report-form.is-pinning { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.report-form.is-pinning p { font-size: 13px; color: var(--label-2); }
+.report-form.is-pinning b { color: var(--label); }
+.report-pin { display: block; width: 22px; height: 22px; transform: translate(-50%, -100%) rotate(-45deg); transform-origin: center;
+  margin-top: -4px; border-radius: 50% 50% 50% 0; background: var(--red); border: 2px solid #fff; box-shadow: 0 4px 10px #0008; }

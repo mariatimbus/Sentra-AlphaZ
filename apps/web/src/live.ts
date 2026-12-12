@@ -4,7 +4,7 @@ import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { supabase } from './auth/supabase'
 import { setChat, ME, type ApiChannel } from './data/chat'
 import { EVENT_ID, zoneById } from './data/venue'
-import type { Action, State } from './store'
+import { locationOf, type Action, type State } from './store'
 import type { AiAnalysis, CrowdForecast, Incident, Message, Staff, TimelineEntry } from './types'
 
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || null
@@ -119,7 +119,7 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
         const now = new Date().toISOString()
         call<Incident>('/api/incidents', {
           id: uuid(), event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-          location: { zone_id: zoneById(a.zoneId)?.id ?? null, coordinates: null, observed_at: now, accuracy_m: null, source: 'manual' },
+          location: { ...locationOf(a.zoneId, a.at, now), zone_id: zoneById(a.zoneId)?.id ?? null },
           reporter_id: ME, source_message_id: null, created_at: now,
         }).then((i) => { saved(i); d({ type: 'select_incident', id: i.id }) }, fail)
         return

@@ -4,6 +4,9 @@ import { CHANNEL_FOR, CHATTER, keyOf, ME, message, seedMessages } from './data/c
 import { seed } from './data/seed'
 import { EVENT_ID, toLatLon, toXZ, zoneById, ZONES } from './data/venue'
 
+/** Where a new report happened: a GPS fix or a point pinned on the map (ground metres). */
+export interface ReportAt { x: number; z: number; accuracy: number | null; source: 'gps' | 'manual' }
+
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
 
@@ -29,11 +32,17 @@ export interface State {
   readAt: Record<string, number> // conversation key → last time the supervisor looked at it
   chatted: number
   live: boolean // backed by the SENTRA backend (live.ts); the simulation is off
+  pinning?: boolean // the next map click places the report pin
+  pin?: [number, number] | null // ground point picked on the map for a new report
 }
 
 export const SUPERVISOR = 'Ana Z.'
 export const ESCALATE_AFTER_MS = 3 * 60_000
 export const STALE_AFTER_MS = 5 * 60_000
+
+export const locationOf = (zoneId: string, at: ReportAt | undefined, observedAt: string): Incident['location'] => ({
+  zone_id: zoneId, coordinates: at ? toLatLon(at.x, at.z) : null, observed_at: observedAt, accuracy_m: at?.accuracy ?? null, source: at?.source ?? 'manual',
+})
 
 export function initialState(now = Date.now(), live = false): State {
   if (live) return {
@@ -62,7 +71,8 @@ export type Action =
   | { type: 'dispatch'; incidentId: string; staffId: string; override: boolean }
   | { type: 'set_status'; incidentId: string; status: IncidentStatus }
   | { type: 'ack_alert'; incidentId: string }
-  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string }
+  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string; at?: ReportAt }
+  | { type: 'pin'; active: boolean; at?: [number, number] | null }
   | { type: 'set_network'; value: NetworkState }
   | { type: 'toggle_sim' }
   | { type: 'clear_error' }
@@ -143,6 +153,7 @@ export function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'select_incident': return { ...s, selectedIncident: a.id, error: null }
     case 'select_zone': return { ...s, selectedZone: a.id }
+    case 'pin': return { ...s, pinning: a.active, pin: a.at === undefined ? s.pin : a.at }
     case 'toggle_category': return { ...s, categories: toggle(s.categories, a.value) }
     case 'toggle_priority': return { ...s, priorities: toggle(s.priorities, a.value) }
     case 'toggle_layer': return { ...s, layers: toggle(s.layers, a.value) }
@@ -183,7 +194,7 @@ export function reducer(s: State, a: Action): State {
       const id = crypto.randomUUID()
       const inc: Incident = {
         id, event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-        location: { zone_id: z.id, coordinates: null, observed_at: isoAt(s.now), accuracy_m: null, source: 'manual' },
+        location: locationOf(z.id, a.at, isoAt(s.now)),
         status: 'reported', reporter_id: s.staff.find((p) => p.roles.includes('supervisor'))!.id, assignee_id: null,
         source_message_id: null, created_at: isoAt(s.now), updated_at: isoAt(s.now), version: 1,
       }
