@@ -70,7 +70,7 @@ Downlink envelopes have the uplink shape and canonical form, with `key_id: "hub"
 | `assignment` | an incident is assigned | the assignee | `{"incident_id", "version", "status", "category", "description", "zone_id", "latitude", "longitude"}` |
 | `incident_update` | every later change of an incident someone was assigned to, including the one that releases them | the (last) assignee | `{"incident_id", "version", "status", "still_assigned"}` |
 
-`sender_id` is `00000000-0000-0000-0000-000000000000` for hub-generated envelopes. Messages written in the console start `queued`, become `relayed` when a gateway takes them, and `delivered` on the recipient's `ack`.
+`sender_id` is `00000000-0000-0000-0000-000000000000` for hub-generated envelopes. Messages written in the console are `relayed` once the hub has them (in the console, `queued` means not yet at the hub) and become `delivered` on the recipient's `ack`.
 
 The hub key is kept in `data/hub-signing-key.pem` next to the binary (or `Gateway:HubSigningKeyFile`); back it up with the database, because phones trust that key.
 

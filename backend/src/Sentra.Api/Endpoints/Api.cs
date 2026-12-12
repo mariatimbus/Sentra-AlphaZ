@@ -199,7 +199,7 @@ public static class Api
                 return dup.SenderId == sender.Id && dup.Body == body ? Ok(dup.Dto()) : Http.Error(409, "duplicate_id", "A message with this id and different content exists.");
             var now = Now(c);
             var m = new Message { Id = r.Id, EventId = r.EventId, SenderId = sender.Id, ChannelId = r.ChannelId, RecipientId = r.RecipientId, Body = body, Priority = r.Priority,
-                CreatedAt = now, ExpiresAt = now.AddMinutes(15), DeliveryState = DeliveryState.Queued }; // relayed once a gateway takes it from the outbox
+                CreatedAt = now, ExpiresAt = now.AddMinutes(15), DeliveryState = DeliveryState.Relayed }; // the hub holds it ("queued" means not yet at the hub in the console)
             db.Messages.Add(m);
             await db.SaveChangesAsync();
             await notify.MessageReceived(m);
@@ -232,11 +232,6 @@ public static class Api
                 if (ct.IsCancellationRequested) return Results.Empty;
                 rows = await OutboxReader.After(db, event_id, cursor, Now(c), 100);
             }
-            // console messages taken by a gateway are now on their way: queued → relayed
-            var ids = rows.Where(r => r.Type == "message").Select(r => r.MessageId).ToList();
-            var queued = await db.Messages.Where(m => ids.Contains(m.Id) && m.DeliveryState == DeliveryState.Queued).ToListAsync();
-            foreach (var m in queued) m.DeliveryState = DeliveryState.Relayed;
-            if (queued.Count > 0) { await db.SaveChangesAsync(); foreach (var m in queued) await notify.MessageReceived(m); }
             return Ok(new
             {
                 entries = rows.Select(r => new { seq = r.Seq, envelope = System.Text.Json.Nodes.JsonNode.Parse(r.EnvelopeJson) }),

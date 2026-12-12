@@ -106,7 +106,7 @@ public class DownlinkTests : IClassFixture<TestApp>
         var id = Guid.NewGuid();
         var sent = await (await admin.PostAsync("/api/messages", J.Body(new { id, event_id = TestApp.Event, recipient_id = TestApp.StaffNo(2), channel_id = (Guid?)null,
             body = "Go to gate 3", priority = "urgent" }))).Read();
-        Assert.Equal("queued", sent.GetProperty("delivery_state").GetString()); // nothing has carried it yet
+        Assert.Equal("relayed", sent.GetProperty("delivery_state").GetString()); // the hub has it; the console must not show it as unsent
 
         var (envs, _) = await Read(start);
         var down = Assert.Single(envs, e => e.GetProperty("message_id").GetGuid() == id);
@@ -116,7 +116,6 @@ public class DownlinkTests : IClassFixture<TestApp>
 
         async Task<string> Delivery() => (await (await app.Admin().GetAsync($"/api/messages/direct?event_id={TestApp.Event}")).Read())
             .EnumerateArray().First(m => m.GetProperty("id").GetGuid() == id).GetProperty("delivery_state").GetString()!;
-        Assert.Equal("relayed", await Delivery()); // a gateway took it
 
         Assert.Equal("accepted", await Send(Up("ack", new { message_id = id }, sender: 2)));
         Assert.Equal("delivered", await Delivery());
