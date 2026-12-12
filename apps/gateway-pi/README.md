@@ -17,8 +17,10 @@ sudo apt install -y python3-venv bluez
 cd apps/gateway-pi
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python ble_gateway.py --hub http://<ip-laptop-hub>:5080
+.venv/bin/python ble_gateway.py --hub http://<ip-laptop-hub>:5080 --key gateway.key
 ```
+
+`--key` e fișierul cu cheia HMAC a gateway-ului (aceeași ca `Gateway__Keys__pi1` pe hub). Cu ea, gateway-ul aduce și mesajele de la hub și le dă telefoanelor (downlink). Fără ea, doar trimite.
 
 Pi-ul și laptopul cu hub-ul trebuie să fie în aceeași rețea. Dacă apare o eroare de permisiuni D-Bus, rulează o dată `sudo usermod -aG bluetooth $USER`, apoi deloghează-te și loghează-te din nou.
 
