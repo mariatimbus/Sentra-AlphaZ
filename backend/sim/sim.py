@@ -11,7 +11,9 @@ from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EVENT = "00000000-0000-0000-0000-000000000001"
-JWT_SECRET = b"sentra-local-simulation-secret-0123456789abcdef"  # matches run_hub.sh
+_installed_secret = os.path.expanduser("~/.config/sentra/simulation.secret")  # backend/deploy/install.sh
+JWT_SECRET = (open(_installed_secret).read().strip().encode() if os.path.exists(_installed_secret)
+              else b"sentra-local-simulation-secret-0123456789abcdef")  # run_hub.sh without an install
 KEY_ID = "pi1"
 
 C = {"g": "\033[32m", "y": "\033[33m", "r": "\033[31m", "c": "\033[36m", "m": "\033[35m", "b": "\033[1m", "d": "\033[2m", "x": "\033[0m"}
@@ -24,7 +26,7 @@ def admin_token():
     """HS256 token the hub accepts in simulation mode (stands in for a Supabase admin login)."""
     head = b64url(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
     now = int(time.time())
-    body = b64url(json.dumps({"sub": "sim-admin", "email": "sim-admin@sentra.local", "aud": "authenticated",
+    body = b64url(json.dumps({"sub": "sim-admin", "email": "sim-admin@sentra.local", "aud": "authenticated", "iss": "sentra-simulation",
                               "app_role": "admin", "iat": now, "exp": now + 86400}).encode())
     sig = b64url(hmac.new(JWT_SECRET, f"{head}.{body}".encode(), hashlib.sha256).digest())
     return f"{head}.{body}.{sig}"

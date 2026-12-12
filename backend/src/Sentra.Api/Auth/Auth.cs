@@ -14,6 +14,7 @@ namespace Sentra.Api.Auth;
 public static class SupabaseAuth
 {
     public const string AdminPolicy = "admin";
+    public const string SimulationIssuer = "sentra-simulation";
 
     public static void AddSupabaseAuth(this WebApplicationBuilder b)
     {
@@ -21,6 +22,10 @@ public static class SupabaseAuth
         var secret = b.Configuration["Supabase:JwtSecret"]; // legacy HS256 projects and tests
         if (string.IsNullOrEmpty(url) && string.IsNullOrEmpty(secret))
             throw new InvalidOperationException("Set Supabase:Url (or Supabase:JwtSecret for legacy projects). See backend/README.md.");
+        // Demo only: next to real Supabase logins, accept tokens of the local simulation tools (backend/sim), issuer "sentra-simulation"
+        var simSecret = b.Configuration["Sentra:SimulationTokenSecret"];
+        SecurityKey? simKey = b.Configuration.GetValue("Sentra:Demo", false) && !string.IsNullOrEmpty(url) && simSecret is { Length: >= 32 }
+            ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(simSecret)) : null;
 
         b.Services.AddSingleton<JwksCache>();
         b.Services.AddHostedService(sp => sp.GetRequiredService<JwksCache>());
@@ -31,12 +36,15 @@ public static class SupabaseAuth
             o.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = !string.IsNullOrEmpty(url),
-                ValidIssuer = $"{url}/auth/v1",
+                ValidIssuers = simKey is null ? [$"{url}/auth/v1"] : [$"{url}/auth/v1", SimulationIssuer],
                 ValidAudience = "authenticated",
                 ClockSkew = TimeSpan.FromSeconds(60),
                 NameClaimType = "sub",
-                IssuerSigningKeyResolver = (_, _, kid, _) =>
-                    !string.IsNullOrEmpty(secret) ? new SecurityKey[] { new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) } : jwks.Keys(kid),
+                IssuerSigningKeyResolver = (_, token, kid, _) =>
+                    !string.IsNullOrEmpty(secret) ? new SecurityKey[] { new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) }
+                    // a simulation token is checked only against the simulation key, a Supabase token only against Supabase's keys
+                    : simKey is not null && token is Microsoft.IdentityModel.JsonWebTokens.JsonWebToken { Issuer: SimulationIssuer } ? [simKey]
+                    : jwks.Keys(kid),
             };
             // SignalR sends the token in the query string on WebSocket connections
             o.Events = new JwtBearerEvents
