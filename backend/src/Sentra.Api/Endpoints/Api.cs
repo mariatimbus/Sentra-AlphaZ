@@ -36,10 +36,11 @@ public static class Api
             if (!await me.CanAccess(id)) return NoAccess;
             var e = (await db.Events.FindAsync(id))!;
             var staff = await me.StaffIn(id);
+            var eventAdmin = await me.IsEventAdmin(id);
             var channels = await db.Channels.Where(c => c.EventId == id).OrderBy(c => c.Name).ToListAsync();
             return Ok(new EventDto(e.Id, e.Name, e.Venue, e.CreatedAt, e.CriticalEscalationSeconds, e.UrgentEscalationSeconds, e.AckTimeoutSeconds, e.StaleLocationSeconds,
                 await db.Zones.Where(z => z.EventId == id).Select(z => z.Dto()).ToListAsync(),
-                channels.Where(c => Access.CanRead(c, staff, me.IsAdmin)).Select(c => c.Dto()).ToList()));
+                channels.Where(c => Access.CanRead(c, staff, eventAdmin)).Select(c => c.Dto()).ToList()));
         });
         api.MapPost("/events", async (EventCreate r, SentraDb db, TimeProvider c) =>
         {
@@ -49,10 +50,11 @@ public static class Api
             await db.SaveChangesAsync();
             return Ok(new { ev.Id, ev.Name });
         }).RequireAuthorization(SupabaseAuth.AdminPolicy);
-        api.MapPatch("/events/{id:guid}/config", async (Guid id, EventConfig r, SentraDb db) =>
+        api.MapPatch("/events/{id:guid}/config", async (Guid id, EventConfig r, SentraDb db, CurrentUser me) =>
         {
             var e = await db.Events.FindAsync(id);
             if (e is null) return Http.Error(404, "not_found", "Unknown event.");
+            if (!await me.IsEventAdmin(id)) return NoAccess;
             int? bad = new[] { r.CriticalEscalationSeconds, r.UrgentEscalationSeconds, r.AckTimeoutSeconds, r.StaleLocationSeconds }.FirstOrDefault(v => v is < 10 or > 86_400);
             if (bad is not null) return Http.Error(400, "invalid", "Timers must be between 10 s and 24 h.");
             e.CriticalEscalationSeconds = r.CriticalEscalationSeconds ?? e.CriticalEscalationSeconds;
@@ -72,32 +74,43 @@ public static class Api
         {
             if (!await me.CanAccess(r.EventId)) return NoAccess;
             // volunteers report as themselves; admins may record a report on someone's behalf
-            if (!me.IsAdmin && (await me.StaffIn(r.EventId))?.Id != r.ReporterId) return Http.Error(403, "forbidden", "reporter_id must be your own staff id.");
+            if (!await me.IsEventAdmin(r.EventId) && (await me.StaffIn(r.EventId))?.Id != r.ReporterId) return Http.Error(403, "forbidden", "reporter_id must be your own staff id.");
             return Out(await svc.Create(r, Actor.Human(me.Id)));
         });
-        api.MapPost("/incidents/{id:guid}/assign", async (Guid id, AssignmentRequest r, Incidents svc, Idempotency idem, CurrentUser me) =>
-            await idem.Run(r.RequestId, $"assign:{id}", r, () => svc.Assign(id, r, Actor.Human(me.Id)))).RequireAuthorization(SupabaseAuth.AdminPolicy);
+        api.MapPost("/incidents/{id:guid}/assign", async (Guid id, AssignmentRequest r, Incidents svc, Idempotency idem, CurrentUser me, SentraDb db) =>
+        {
+            // the event is authorised before anything is loaded or changed (model B)
+            if (await db.Incidents.FindAsync(id) is not { } i) return Http.Error(404, "not_found", "Unknown incident.");
+            if (!await me.IsEventAdmin(i.EventId)) return NoAccess;
+            return await idem.Run(r.RequestId, $"assign:{id}", r, () => svc.Assign(id, r, Actor.Human(me.Id)));
+        }).RequireAuthorization(SupabaseAuth.AdminPolicy);
         api.MapPost("/incidents/{id:guid}/acknowledge", async (Guid id, AcknowledgmentRequest r, Incidents svc, Idempotency idem, CurrentUser me, SentraDb db) =>
         {
             if (await db.Incidents.FindAsync(id) is not { } i) return Http.Error(404, "not_found", "Unknown incident.");
             if (!await me.CanAccess(i.EventId)) return NoAccess;
             var mine = (await me.StaffIn(i.EventId))?.Id;
-            return await idem.Run(r.RequestId, $"ack:{id}", r, () => svc.Acknowledge(id, r, Actor.Human(me.Id), mine, me.IsAdmin));
+            var lead = await me.IsEventAdmin(i.EventId);
+            return await idem.Run(r.RequestId, $"ack:{id}", r, () => svc.Acknowledge(id, r, Actor.Human(me.Id), mine, lead));
         });
         api.MapPost("/incidents/{id:guid}/status", async (Guid id, StatusRequest r, Incidents svc, Idempotency idem, CurrentUser me, SentraDb db) =>
         {
             if (await db.Incidents.FindAsync(id) is not { } i) return Http.Error(404, "not_found", "Unknown incident.");
             if (!await me.CanAccess(i.EventId)) return NoAccess;
             var mine = (await me.StaffIn(i.EventId))?.Id;
-            return await idem.Run(r.RequestId, $"status:{id}", r, () => svc.SetStatus(id, r, Actor.Human(me.Id), mine, me.IsAdmin));
+            var lead = await me.IsEventAdmin(i.EventId);
+            return await idem.Run(r.RequestId, $"status:{id}", r, () => svc.SetStatus(id, r, Actor.Human(me.Id), mine, lead));
         });
-        api.MapPost("/incidents/{id:guid}/dispatch-suggestion", async (Guid id, SentraDb db, AiClient ai, TimeProvider c, HttpContext http) =>
+        api.MapPost("/incidents/{id:guid}/dispatch-suggestion", async (Guid id, SentraDb db, AiClient ai, AiHealth health, TimeProvider c, HttpContext http, CurrentUser me) =>
         {
             if (await db.Incidents.FindAsync(id) is not { } i) return Http.Error(404, "not_found", "Unknown incident.");
+            // model B: the incident's event is authorised before the roster is loaded or the AI is called
+            if (!await me.IsEventAdmin(i.EventId)) return NoAccess;
             var staff = await db.Staff.Where(s => s.EventId == i.EventId).ToListAsync();
-            var d = await ai.Dispatch(i, staff);
-            http.Response.Headers["X-Sentra-Dispatch-Source"] = d is null ? "fallback_rules" : "ai";
-            d ??= DispatchRules.Rank(i, staff, await db.Zones.Where(z => z.EventId == i.EventId).ToDictionaryAsync(z => z.Id), (await db.Events.FindAsync(i.EventId))!, Now(c));
+            var advice = await ai.Dispatch(i, staff);
+            // a valid answer, even with no candidates, is shown as returned; only a failure falls back, and the label says which
+            var d = advice.Value ?? DispatchRules.Rank(i, staff, (await db.Events.FindAsync(i.EventId))!, Now(c));
+            http.Response.Headers["X-Sentra-Dispatch-Source"] = advice.Value is null ? "fallback_rules" : "ai";
+            http.Response.Headers["X-Sentra-Ai-State"] = health.State;
             // proposals are never applied: the supervisor assigns through /assign; we only remember rank 1 to audit overrides
             i.SuggestedStaffId = d.Candidates.FirstOrDefault()?.StaffId;
             await db.SaveChangesAsync();
@@ -129,7 +142,8 @@ public static class Api
         api.MapPost("/staff/{id:guid}/status", async (Guid id, StaffStatusRequest r, SentraDb db, CurrentUser me, Notifier notify, Idempotency idem, TimeProvider c) =>
         {
             if (await db.Staff.FindAsync(id) is not { } s) return Http.Error(404, "not_found", "Unknown staff.");
-            if (!me.IsAdmin && (await me.StaffIn(s.EventId))?.Id != id) return Http.Error(403, "forbidden", "You can only change your own status.");
+            if (!await me.CanAccess(s.EventId)) return NoAccess;
+            if (!await me.IsEventAdmin(s.EventId) && (await me.StaffIn(s.EventId))?.Id != id) return Http.Error(403, "forbidden", "You can only change your own status.");
             return await idem.Run(r.RequestId, $"staff-status:{id}", r, async () =>
             {
                 s.Status = r.Status; s.Version++;
@@ -164,12 +178,13 @@ public static class Api
             if (!await me.CanAccess(event_id)) return NoAccess;
             var staff = await me.StaffIn(event_id);
             var all = await db.Channels.Where(c => c.EventId == event_id).OrderBy(c => c.Name).ToListAsync();
-            return Ok(all.Where(c => Access.CanRead(c, staff, me.IsAdmin)).Select(c => c.Dto()));
+            var lead = await me.IsEventAdmin(event_id);
+            return Ok(all.Where(c => Access.CanRead(c, staff, lead)).Select(c => c.Dto()));
         });
         api.MapGet("/channels/{id:guid}/messages", async (Guid id, int? limit, SentraDb db, CurrentUser me) =>
         {
             if (await db.Channels.FindAsync(id) is not { } ch) return Http.Error(404, "not_found", "Unknown channel.");
-            if (!await me.CanAccess(ch.EventId) || !Access.CanRead(ch, await me.StaffIn(ch.EventId), me.IsAdmin)) return Http.Error(403, "forbidden", "Not a member of this channel.");
+            if (!await me.CanAccess(ch.EventId) || !Access.CanRead(ch, await me.StaffIn(ch.EventId), await me.IsEventAdmin(ch.EventId))) return Http.Error(403, "forbidden", "Not a member of this channel.");
             var n = Math.Clamp(limit ?? 100, 1, 500);
             var list = await db.Messages.Where(m => m.ChannelId == id).OrderByDescending(m => m.CreatedAt).Take(n).ToListAsync();
             return Ok(list.OrderBy(m => m.CreatedAt).Select(m => m.Dto()));
@@ -191,8 +206,9 @@ public static class Api
             {
                 var ch = await db.Channels.FindAsync(chId);
                 if (ch is null || ch.EventId != r.EventId) return Http.Error(404, "not_found", "Unknown channel.");
-                if (!Access.CanRead(ch, sender, me.IsAdmin)) return Http.Error(403, "forbidden", "Not a member of this channel.");
-                if (ch.Name == "announcements" && !me.IsAdmin) return Http.Error(403, "forbidden", "Only admins post announcements.");
+                var lead = await me.IsEventAdmin(r.EventId);
+                if (!Access.CanRead(ch, sender, lead)) return Http.Error(403, "forbidden", "Not a member of this channel.");
+                if (ch.Name == "announcements" && !lead) return Http.Error(403, "forbidden", "Only admins post announcements.");
             }
             else if (!await db.Staff.AnyAsync(s => s.Id == r.RecipientId && s.EventId == r.EventId)) return Http.Error(404, "not_found", "Unknown recipient.");
             if (await db.Messages.FindAsync(r.Id) is { } dup)
@@ -205,6 +221,46 @@ public static class Api
             await notify.MessageReceived(m);
             if (m.ChannelId is not null) ai.Enqueue(m.Id);
             return Ok(m.Dto());
+        });
+
+        // ---------- AI state and stored analyses ----------
+        // operator-visible state of the AI integration (ok, degraded, misconfigured, contract_violation); never exposes a credential
+        api.MapGet("/ai/status", (AiHealth health) => Ok(health.Snapshot()));
+        // Situation summary (AI contract 0.3.0): the hub builds the snapshot from its own records, with ids and enumerations only
+        // (no descriptions, no message text, no names). Event administrators only. A failure is "unavailable", never an invented summary.
+        api.MapPost("/ai/summary", async (Guid event_id, string? language, SentraDb db, AiClient ai, CurrentUser me, TimeProvider c) =>
+        {
+            if (!await db.Events.AnyAsync(e => e.Id == event_id)) return Http.Error(404, "not_found", "Unknown event.");
+            if (!await me.IsEventAdmin(event_id)) return NoAccess;
+            var lang = language is "ro" ? "ro" : "en";
+            var incidents = await db.Incidents.Where(i => i.EventId == event_id).ToListAsync();
+            var staff = await db.Staff.Where(s => s.EventId == event_id).ToListAsync();
+            if (incidents.Count > 1000 || staff.Count > 1000) return Http.Error(413, "snapshot_too_large", "The event has more records than one summary accepts. No partial summary is produced.");
+            var now = Now(c);
+            var asOf = new[] { now }.Concat(incidents.Select(i => i.UpdatedAt)).Max();
+            var snapshotId = $"hub-{asOf:yyyyMMddHHmmss}";
+            var result = await ai.Summarize(event_id, snapshotId, new
+            {
+                snapshot_id = snapshotId, event_id, as_of = asOf, language = lang,
+                incidents = incidents.Select(i => new { i.Id, i.EventId, i.Category, i.Priority, i.Status, i.AssigneeId, i.CreatedAt, i.UpdatedAt }),
+                staff = staff.Select(s => new { s.Id, s.EventId, s.Status }),
+            });
+            return result.Value is { } summary ? Results.Content(summary.GetRawText(), "application/json")
+                : Http.Error(503, "ai_unavailable", "The situation summary is unavailable. Incidents and dispatch are unaffected.");
+        }).RequireAuthorization(SupabaseAuth.AdminPolicy);
+        // backfill after a reload: only analyses of messages the caller may read, evaluated now against current membership
+        api.MapGet("/analyses", async (Guid event_id, SentraDb db, CurrentUser me) =>
+        {
+            if (!await me.CanAccess(event_id)) return NoAccess;
+            var staff = await me.StaffIn(event_id);
+            var lead = await me.IsEventAdmin(event_id);
+            var channels = (await db.Channels.Where(c => c.EventId == event_id).ToListAsync()).ToDictionary(c => c.Id);
+            var rows = await (from a in db.AiAnalyses where a.EventId == event_id
+                              join m in db.Messages on a.SourceMessageId equals m.Id
+                              orderby a.CreatedAt select new { a.Json, m.ChannelId, m.SenderId, m.RecipientId }).ToListAsync();
+            var visible = rows.Where(x => x.ChannelId is { } ch ? channels.TryGetValue(ch, out var c) && Access.CanRead(c, staff, lead)
+                : staff is not null && (x.SenderId == staff.Id || x.RecipientId == staff.Id)).Select(x => x.Json);
+            return Results.Content("[" + string.Join(",", visible) + "]", "application/json");
         });
 
         // ---------- crowd forecasts (read side of M3's output) ----------
@@ -244,13 +300,17 @@ public static class Api
             .AllowAnonymous();
 
         // ---------- audit and analytics (M2-16, M2-18) ----------
-        api.MapGet("/audit", async (Guid event_id, Guid? entity_id, int? limit, SentraDb db) =>
+        api.MapGet("/audit", async (Guid event_id, Guid? entity_id, int? limit, SentraDb db, CurrentUser me) =>
         {
+            if (!await me.IsEventAdmin(event_id)) return NoAccess;
             var q = db.Audit.Where(a => a.EventId == event_id);
             if (entity_id is { } e) q = q.Where(a => a.EntityId == e);
             return Ok(await q.OrderByDescending(a => a.Id).Take(Math.Clamp(limit ?? 200, 1, 2000)).Select(a => a.Dto()).ToListAsync());
         }).RequireAuthorization(SupabaseAuth.AdminPolicy);
-        api.MapGet("/analytics", async (Guid event_id, SentraDb db, TimeProvider c) =>
-            await db.Events.AnyAsync(e => e.Id == event_id) ? Ok(await Analytics.Build(db, event_id, Now(c))) : Http.Error(404, "not_found", "Unknown event.")).RequireAuthorization(SupabaseAuth.AdminPolicy);
+        api.MapGet("/analytics", async (Guid event_id, SentraDb db, TimeProvider c, CurrentUser me) =>
+        {
+            if (!await db.Events.AnyAsync(e => e.Id == event_id)) return Http.Error(404, "not_found", "Unknown event.");
+            return await me.IsEventAdmin(event_id) ? Ok(await Analytics.Build(db, event_id, Now(c))) : NoAccess;
+        }).RequireAuthorization(SupabaseAuth.AdminPolicy);
     }
 }

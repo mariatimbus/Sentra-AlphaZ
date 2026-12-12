@@ -556,6 +556,231 @@
           }
         }
       ]
+    },
+    "/api/incidents/{id}/dispatch-suggestion": {
+      "post": {
+        "operationId": "suggestIncidentDispatch",
+        "summary": "Propose a ranked list of responders for an incident (advisory)",
+        "description": "Event administrators of the incident's event only (model B): the event is authorised before the roster is loaded or the AI service is called. No request body.\n\nThe backend loads the incident and every staff record of the event and asks the SENTRA AI service for a ranking (operation suggestDispatch in ai.openapi.yaml). Every answer is validated first. If the AI service is unavailable, misconfigured or its answer is rejected, the backend ranks with the same eligibility policy (medical incidents: role medical_responder and qualification first_aid, available; no policy exists for other categories, so nobody is ranked); X-Sentra-Dispatch-Source states which happened and X-Sentra-Ai-State gives the state of the integration. The response body has the same shape in both cases, and requires_human_review is always true.\n\nThe operation never assigns anyone: the supervisor assigns through the assign operation. The first candidate is remembered only so that a later different assignment can be audited as an override.\n\nAn empty candidates list is a valid, complete answer from the AI service and never selects the fallback.",
+        "responses": {
+          "200": {
+            "description": "Advisory ranking.",
+            "headers": {
+              "X-Sentra-Dispatch-Source": {
+                "description": "'ai' when the ranking came from the SENTRA AI service; 'fallback_rules' when the backend computed it because no valid AI result was available.",
+                "schema": {
+                  "enum": [
+                    "ai",
+                    "fallback_rules"
+                  ]
+                }
+              },
+              "X-Sentra-Ai-State": {
+                "description": "State of the AI integration: ok, degraded (transient failure), misconfigured (permanent failure) or contract_violation (answer rejected).",
+                "schema": {
+                  "enum": [
+                    "ok",
+                    "degraded",
+                    "misconfigured",
+                    "contract_violation",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispatch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not authorized: administrator role required"
+          },
+          "404": {
+            "description": "Unknown incident",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unknown_incident": {
+                    "value": {
+                      "code": "not_found",
+                      "message": "Unknown incident."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/ai/status": {
+      "get": {
+        "operationId": "getAiStatus",
+        "summary": "State of the AI integration",
+        "description": "Operator-visible state: ok, degraded, misconfigured or contract_violation. Exposes no credential.",
+        "responses": {
+          "200": {
+            "description": "State",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "since",
+                    "consecutive_failures",
+                    "contract_violations"
+                  ],
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "unknown",
+                        "ok",
+                        "degraded",
+                        "misconfigured",
+                        "contract_violation"
+                      ]
+                    },
+                    "since": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "consecutive_failures": {
+                      "type": "integer"
+                    },
+                    "contract_violations": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          }
+        }
+      }
+    },
+    "/api/ai/summary": {
+      "post": {
+        "operationId": "summarizeSituation",
+        "summary": "Situation summary computed by the AI service (advisory)",
+        "description": "Event administrators of the event only. The backend builds the snapshot from its own incident and staff records (ids and enumerations only: no descriptions, message text or names) and calls POST /summary of the SENTRA AI service (ai.openapi.yaml 0.3.0). The answer is validated and returned unchanged; it is advisory and requires human review. When the AI service cannot answer, the result is 503 ai_unavailable: no summary is invented.",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "en",
+                "ro"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SituationSummary as specified in ai.openapi.yaml",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not an administrator of this event"
+          },
+          "404": {
+            "description": "Unknown event"
+          },
+          "413": {
+            "description": "The event has more records than one summary accepts"
+          },
+          "503": {
+            "description": "ai_unavailable"
+          }
+        }
+      }
+    },
+    "/api/analyses": {
+      "get": {
+        "operationId": "listAnalyses",
+        "summary": "Stored AI analyses the caller may read",
+        "description": "Only analyses of messages the caller can read now (channel membership, or sender or recipient of a direct message); never reveals whether others exist.",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Analyses (shape of ai-analysis.schema.json)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ai-analysis"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Not staff of this event"
+          }
+        }
+      }
     }
   },
   "components": {

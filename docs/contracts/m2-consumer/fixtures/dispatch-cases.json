@@ -1,0 +1,2499 @@
+{
+  "description": "Dispatch answers, including contract violations a consumer must reject.",
+  "cases": [
+    {
+      "id": "D-01",
+      "title": "Ranked advice: distance order, advisory",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "medical",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "reviewed",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": [
+          {
+            "id": "00000000-0000-0000-0000-00000000000c",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 12",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.01,
+                "longitude": 25.01
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000a",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 10",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000b",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 11",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.004,
+                "longitude": 25.004
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "real_m3_output": true,
+      "display_distance_m": [
+        136.2,
+        544.7,
+        1361.8
+      ]
+    },
+    {
+      "id": "D-02",
+      "title": "Unsupported category: valid empty advice, no fallback, no invented ranking",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [],
+          "excluded": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "reasons": [
+                "POLICY_UNDEFINED: no approved requirements for category security."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "reasons": [
+                "POLICY_UNDEFINED: no approved requirements for category security."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "reasons": [
+                "POLICY_UNDEFINED: no approved requirements for category security."
+              ]
+            }
+          ],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_valid_empty",
+        "reason": "valid_empty",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "security",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "reviewed",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": [
+          {
+            "id": "00000000-0000-0000-0000-00000000000c",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 12",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.01,
+                "longitude": 25.01
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000a",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 10",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000b",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 11",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.004,
+                "longitude": 25.004
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "real_m3_output": true
+    },
+    {
+      "id": "D-03",
+      "title": "Empty roster: valid empty advice",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_valid_empty",
+        "reason": "valid_empty",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "medical",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "reviewed",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": []
+      },
+      "real_m3_output": true
+    },
+    {
+      "id": "D-04",
+      "title": "Closed incident: valid empty advice",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [],
+          "excluded": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "reasons": [
+                "INCIDENT_CLOSED: incident status is resolved."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "reasons": [
+                "INCIDENT_CLOSED: incident status is resolved."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "reasons": [
+                "INCIDENT_CLOSED: incident status is resolved."
+              ]
+            }
+          ],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_valid_empty",
+        "reason": "valid_empty",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "medical",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "resolved",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": [
+          {
+            "id": "00000000-0000-0000-0000-00000000000c",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 12",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.01,
+                "longitude": 25.01
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000a",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 10",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000b",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 11",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.004,
+                "longitude": 25.004
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "real_m3_output": true
+    },
+    {
+      "id": "D-05",
+      "title": "Incomparable positions: unscored order, no distance may be shown for anyone",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "UNSCORED_ORDER: identifier order because staff coordinates missing. Distance and workload do not determine rank.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "UNSCORED_ORDER: identifier order because another eligible staff position is unavailable or unusable. Distance and workload do not determine rank.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "medical",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "reviewed",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": [
+          {
+            "id": "00000000-0000-0000-0000-00000000000a",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 10",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": null,
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000b",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 11",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.004,
+                "longitude": 25.004
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "real_m3_output": true,
+      "display_distance_m": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "D-06",
+      "title": "Exclusions: service reasons are merged with the caller's own, nobody counted twice",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b",
+          "00000000-0000-0000-0000-00000000000c"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "reasons": [
+                "QUALIFICATION_MISSING: first_aid."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "reasons": [
+                "NOT_AVAILABLE: status is busy."
+              ]
+            }
+          ],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": "ai"
+      },
+      "m3_request": {
+        "incident": {
+          "id": "00000000-0000-0000-0000-000000000005",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "category": "medical",
+          "priority": "urgent",
+          "description": "Fictional medical report",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "status": "reviewed",
+          "reporter_id": "00000000-0000-0000-0000-000000000003",
+          "assignee_id": null,
+          "source_message_id": null,
+          "created_at": "2026-12-09T12:00:00Z",
+          "updated_at": "2026-12-09T12:00:00Z",
+          "version": 1
+        },
+        "staff": [
+          {
+            "id": "00000000-0000-0000-0000-00000000000a",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 10",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000b",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 11",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [],
+            "status": "available",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          },
+          {
+            "id": "00000000-0000-0000-0000-00000000000c",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "display_name": "Fictional responder 12",
+            "roles": [
+              "medical_responder"
+            ],
+            "qualifications": [
+              "first_aid"
+            ],
+            "status": "busy",
+            "location": {
+              "zone_id": "00000000-0000-0000-0000-000000000014",
+              "coordinates": {
+                "latitude": 45.001,
+                "longitude": 25.001
+              },
+              "observed_at": "2026-12-09T12:00:00Z",
+              "accuracy_m": 10.0,
+              "source": "gps"
+            },
+            "version": 1
+          }
+        ]
+      },
+      "real_m3_output": true,
+      "reconciled": {
+        "ranked": [
+          "00000000-0000-0000-0000-00000000000a"
+        ],
+        "excluded": {
+          "00000000-0000-0000-0000-000000000014": "caller",
+          "00000000-0000-0000-0000-000000000015": "caller",
+          "00000000-0000-0000-0000-000000000016": "caller",
+          "00000000-0000-0000-0000-00000000000b": "service",
+          "00000000-0000-0000-0000-00000000000c": "service"
+        }
+      }
+    },
+    {
+      "id": "D-10",
+      "title": "Candidate outside the submitted roster",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-000000000014",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "roster",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-11",
+      "title": "Caller-excluded person offered as a candidate",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-000000000015",
+              "rank": 4,
+              "reasons": [
+                "ELIGIBLE: fictional"
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "roster",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-12",
+      "title": "Duplicate candidate",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "roster",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-13",
+      "title": "Person both ranked and excluded",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "reasons": [
+                "ROLE_MISSING: fictional"
+              ]
+            }
+          ],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "roster",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-14",
+      "title": "Submitted person missing from both lists",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "roster",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-15",
+      "title": "Rank gap",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 5,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "ranking",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-16",
+      "title": "Repeated rank",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "ranking",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-17",
+      "title": "Ranks out of order",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "ranking",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-18",
+      "title": "Rank zero",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 0,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-19",
+      "title": "Rank is not an integer",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": "1",
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-20",
+      "title": "Event identity mismatch",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000063",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "identity",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-21",
+      "title": "Incident identity mismatch",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000058",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "identity",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-22",
+      "title": "Human-review flag false",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": false,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-23",
+      "title": "Human-review flag missing",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-24",
+      "title": "Unknown extra property (for example a score)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ],
+              "score": 0.93
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-25",
+      "title": "Missing candidates property",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-26",
+      "title": "Timestamp is not UTC",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "yesterday"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-27",
+      "title": "Empty reason string",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                ""
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-28",
+      "title": "Success status with the wrong content type",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "text/plain"
+        },
+        "body": {
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "incident_id": "00000000-0000-0000-0000-000000000005",
+          "candidates": [
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000a",
+              "rank": 1,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 136.2 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000b",
+              "rank": 2,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 544.7 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            },
+            {
+              "staff_id": "00000000-0000-0000-0000-00000000000c",
+              "rank": 3,
+              "reasons": [
+                "ELIGIBLE: available, role medical_responder, qualifications first_aid.",
+                "GEOMETRIC_DISTANCE_ORDER: approximately 1361.8 m between usable reported coordinates. Rank uses geometric distance only. Travel time and workload are unavailable.",
+                "PROVISIONAL_POLICY: requirements and ranking settings await team approval."
+              ]
+            }
+          ],
+          "excluded": [],
+          "requires_human_review": true,
+          "generated_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "invalid_json",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "D-29",
+      "title": "Success status with a redirect instead",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 302,
+        "headers": {
+          "location": "http://example.invalid/"
+        },
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "unexpected_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": "fallback_rules"
+      }
+    }
+  ]
+}
