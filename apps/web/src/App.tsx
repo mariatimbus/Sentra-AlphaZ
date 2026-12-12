@@ -20,7 +20,7 @@ export type View = 'map' | 'chat' | 'admin' | 'nfc'
 
 export default function App() {
   const { profile, guest } = useAuth()
-  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API && !guest), selectedIncident: null }))
+  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API && !guest, guest ? undefined : profile.display_name), selectedIncident: null }))
   const act = useLive(s, local, !guest) // a guest never talks to the hub: they look at the simulation
   const d = useCallback((a: Action) => { if (!guest || guestMay(a)) act(a) }, [guest, act])
   const [sheet, setSheet] = useState(false) // phones: incident sheet pulled up
