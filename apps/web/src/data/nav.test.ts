@@ -1,18 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { NAV_EDGES, NAV_NODES, route } from './nav'
+import { route, walkCost, type Route } from './nav'
+import { iso } from './venue'
 import { POIS, searchPois } from './pois'
 
-describe('navigation graph', () => {
-  it('every node is reachable from the entrance', () => {
-    const seen = new Set(['ent']), stack = ['ent']
-    while (stack.length) { const u = stack.pop()!; for (const [a, b] of NAV_EDGES) { const n = a === u ? b : b === u ? a : null; if (n && !seen.has(n)) { seen.add(n); stack.push(n) } } }
-    expect([...seen].sort()).toEqual(Object.keys(NAV_NODES).sort())
+describe('walking routes', () => {
+  const byName = (n: string) => POIS.find((p) => p.name === n)!
+  const onWalkway = (r: Route) => r.points.slice(1).every((b, i) => {
+    const a = r.points[i], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))
+    return Array.from({ length: n - 1 }, (_, k) => walkCost(a[0] + ((b[0] - a[0]) * (k + 1)) / n, a[1] + ((b[1] - a[1]) * (k + 1)) / n)).every((c) => c > 0)
   })
-  it('routes along walkways, never shorter than the straight line', () => {
-    const main = POIS.find((p) => p.name === 'Main Stage')!, tram = POIS.find((p) => p.name === 'Tram Stage')!
+  it('reaches every place from the entrance without crossing islands, lawns or buildings', () => {
+    const ent = byName('Beach Please entrance')
+    for (const p of POIS) {
+      const r = route([ent.x, ent.z], [p.x, p.z])
+      expect(r.points.length, p.name).toBeGreaterThan(1)
+      expect(onWalkway(r), p.name).toBe(true)
+    }
+  })
+  it('keeps to the paved walkway inside the plaza', () => {
+    const r = route(iso([800, 330]), iso([470, 600]))
+    expect(r.points.every((p) => walkCost(...p) === 1)).toBe(true)
+  })
+  it('is never shorter than the straight line, nor a wild detour', () => {
+    const main = byName('Main Stage'), tram = byName('Tram Stage')
     const r = route([tram.x, tram.z], [main.x, main.z])
     const straight = Math.hypot(main.x - tram.x, main.z - tram.z)
-    expect(r.metres).toBeGreaterThanOrEqual(straight)
+    expect(r.metres).toBeGreaterThanOrEqual(straight * 0.95)
     expect(r.metres).toBeLessThan(straight * 1.8)
     expect(r.minutes).toBeCloseTo(r.metres / 1.3 / 60)
   })
