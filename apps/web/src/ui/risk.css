@@ -1,0 +1,42 @@
+/* Line-up risk. Gold warns and red is critical, as everywhere; quieter levels stay neutral. */
+.risk h2 { margin: 14px 0 0; }
+.risk-warn { border: 1px solid #ffc94d66; background: #ffc94d0f; border-radius: 12px; padding: 10px 14px; color: var(--label-2); max-width: 90ch; }
+.risk-warn b { color: var(--gold); }
+.risk [data-level="Low"] { --level: var(--surface-3); }
+.risk [data-level="Normal"] { --level: var(--unknown); }
+.risk [data-level="High"] { --level: var(--gold); }
+.risk [data-level="Very high"] { --level: var(--red); }
+.risk-chart { display: grid; gap: 10px; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--edge); }
+.risk-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; align-items: end; }
+.risk-row > b { font: 400 14px/1.1 var(--display); text-transform: uppercase; letter-spacing: .04em; }
+.risk-row ol { list-style: none; display: flex; align-items: flex-end; gap: 2px; height: 64px; border-bottom: 1px solid var(--edge-2); }
+.risk-row li { flex: 1; min-width: 0; border-radius: 2px 2px 0 0; background: var(--level); }
+.risk-axis { display: flex; justify-content: space-between; padding-left: 122px; font: 400 11px var(--mono); color: var(--label-3); }
+.risk-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 11.5px; color: var(--label-2); }
+.risk-legend span { display: flex; align-items: center; gap: 6px; }
+.risk-legend i { width: 10px; height: 10px; border-radius: 2px; background: var(--level); }
+.risk-legend small { color: var(--label-3); }
+.risk-peaks { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.risk-peaks li { display: grid; align-content: start; gap: 8px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--edge); background: var(--surface); }
+.risk-peaks li[data-level="High"] { border-color: #ffc94d66; background: #ffc94d0f; }
+.risk-peaks li[data-level="Very high"] { border-color: #ff453a80; background: #ff453a14; }
+.risk-peaks header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.risk-peaks header b { font: 400 15px var(--mono); }
+.risk-peaks header span { font: 400 16px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.risk-peaks em { margin-left: auto; font: 700 10.5px var(--ui); font-style: normal; text-transform: uppercase; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; background: var(--level); color: #000; }
+.risk-peaks dl { display: flex; gap: 24px; }
+.risk-peaks dl div { display: flex; flex-direction: column-reverse; }
+.risk-peaks dt { font-size: 11px; color: var(--label-2); }
+.risk-peaks dd { font: 400 34px/1 var(--display); }
+.risk-peaks p { color: var(--label-2); font-size: 12px; }
+.risk-peaks small { color: var(--label-3); }
+.risk-table td span { display: block; font-size: 11px; color: var(--label-3); }
+.risk-table td[data-level="High"] { background: #ffc94d14; }
+.risk-table td[data-level="Very high"] { background: #ff453a1a; }
+.risk-rules { max-width: 420px; }
+/* three peaks are enough to plan a night; the rest is in the chart */
+.risk-peaks li:nth-child(n+4) { display: none; }
+.risk-peaks p, .risk-peaks small, .risk-legend small { display: none; }
+.risk-more summary { cursor: pointer; color: var(--label-2); font-weight: 700; padding: 6px 0; }
+.risk-more > * { margin-top: 10px; }
+@media (max-width: 760px) { .risk-row { grid-template-columns: 1fr; gap: 4px; } .risk-axis { padding-left: 0; } }
