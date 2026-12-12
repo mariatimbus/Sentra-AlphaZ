@@ -14,6 +14,13 @@ export const API = apiSetting === 'auto' ? `${location.protocol}//${location.hos
 
 const token = async () => devToken ?? (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
 
+/** A refusal from the hub, with its machine-readable code (e.g. version_conflict). */
+export class ApiError extends Error {
+  readonly code: string | null
+  readonly status: number
+  constructor(message: string, code: string | null, status: number) { super(message); this.code = code; this.status = status }
+}
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(API + path, {
     method: body === undefined ? 'GET' : 'POST',
@@ -21,8 +28,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!r.ok) {
-    const e = (await r.json().catch(() => null)) as { message?: string } | null
-    throw new Error(r.status === 403 && path.startsWith('/api/me') ? 'Your account is not on the staff list of this event. Ask an admin to add your email.' : e?.message ?? `Server error ${r.status}`)
+    const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null
+    throw new ApiError(r.status === 403 && path.startsWith('/api/me') ? 'Your account is not on the staff list of this event. Ask an admin to add your email.' : e?.message ?? `Server error ${r.status}`,
+      e?.code ?? null, r.status)
   }
   return r.json() as Promise<T>
 }
@@ -103,18 +111,38 @@ export function useLive(s: State, d: Dispatch<Action>): Dispatch<Action> {
     const fail = (e: unknown) => d({ type: 'fail', error: errorOf(e) })
     const saved = (i: Incident) => d({ type: 'upsert', incidents: [i] })
     const inc = 'incidentId' in a ? st.incidents.find((i) => i.id === a.incidentId) : undefined
+    /**
+     * Runs an incident action with the version the console holds. If the hub answers version_conflict (the escalation
+     * engine or another console changed it a moment ago, or a second click left before the first answer), it reloads the
+     * incident and runs the action once more on the fresh version; `run` returns null when there is nothing left to do.
+     */
+    const onIncident = (first: Incident, run: (i: Incident) => Promise<Incident> | null) => {
+      const go = run(first)
+      if (!go) return
+      go.then(saved, async (e: unknown) => {
+        if (!(e instanceof ApiError && e.code === 'version_conflict')) return fail(e)
+        try {
+          const fresh = await call<Incident>(`/api/incidents/${first.id}`)
+          saved(fresh)
+          const again = run(fresh)
+          if (again) saved(await again)
+        } catch (e2) { fail(e2) }
+      })
+    }
     switch (a.type) {
       case 'dispatch':
         if (!inc) return
-        call<Incident>(`/api/incidents/${inc.id}/assign`, { request_id: uuid(), staff_id: a.staffId, expected_version: inc.version }).then(saved, fail)
+        onIncident(inc, (i) => i.assignee_id === a.staffId && i.status === 'assigned' ? null
+          : call<Incident>(`/api/incidents/${i.id}/assign`, { request_id: uuid(), staff_id: a.staffId, expected_version: i.version }))
         return
-      case 'set_status':
+      case 'set_status': {
         if (!inc) return
-        call<Incident>(`/api/incidents/${inc.id}/status`, {
-          request_id: uuid(), status: a.status === 'reported' ? 'reviewed' : a.status, // reopening goes back to review
-          reason: a.reason?.trim() || 'Set from the command center', expected_version: inc.version,
-        }).then(saved, fail)
+        const target = a.status === 'reported' ? 'reviewed' : a.status // reopening goes back to review
+        onIncident(inc, (i) => i.status === target ? null : call<Incident>(`/api/incidents/${i.id}/status`, {
+          request_id: uuid(), status: target, reason: a.reason?.trim() || 'Set from the command center', expected_version: i.version,
+        }))
         return
+      }
       case 'create_incident': {
         if (!ME) return fail(new Error('Your account is not linked to a staff record, so it cannot file reports.'))
         const now = new Date().toISOString()
