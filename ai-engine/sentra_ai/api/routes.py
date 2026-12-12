@@ -7,6 +7,9 @@ from sentra_ai.api.errors import ApiError
 from sentra_ai.dispatch.eligibility import suggest_dispatch
 from sentra_ai.nlp.fusion import analyze_with_model
 from sentra_ai.nlp.rules import MODEL_VERSION, analyze_message
+from sentra_ai.advanced_schemas import (
+    CrowdAssessment, CrowdRequest, SimulateRequest, SimulationOutcome, SituationSummary, SummaryRequest,
+)
 from sentra_ai.schemas import AiAnalysis, AnalyzeRequest, Dispatch, DispatchRequest
 
 router = APIRouter()
@@ -57,3 +60,27 @@ def dispatch(payload: DispatchRequest, request: Request) -> Dispatch:
     return suggest_dispatch(
         payload.incident, payload.staff, request.app.state.policy, request.app.state.clock()
     )
+
+
+# The advanced operations (contract 0.3.0) load their engines on first use, so a service that never
+# receives these requests keeps the rules-only import footprint.
+
+@router.post("/summary")
+def summary(payload: SummaryRequest, request: Request) -> SituationSummary:
+    _authorize_event(request, payload.event_id)
+    from sentra_ai import advanced
+    return advanced.situation_summary(payload, request.app.state.clock())
+
+
+@router.post("/simulate")
+def simulate(payload: SimulateRequest, request: Request) -> SimulationOutcome:
+    _authorize_event(request, payload.event_id)
+    from sentra_ai import advanced
+    return advanced.simulate(payload, request.app.state.clock())
+
+
+@router.post("/crowd")
+def crowd(payload: CrowdRequest, request: Request) -> CrowdAssessment:
+    _authorize_event(request, payload.event_id)
+    from sentra_ai import advanced
+    return advanced.crowd_assessment(payload, request.app.state.clock())
