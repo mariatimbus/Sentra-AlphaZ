@@ -29,7 +29,8 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = {
 }
 export const ROLE_LABEL: Record<Role, string> = {
   staff: 'Staff', medical_responder: 'Medical', security_responder: 'Security', fire_safety: 'Fire & safety',
-  logistics: 'Logistics', supervisor: 'Supervisor', commander: 'Commander', administrator: 'Administrator',
+  logistics: 'Logistics', supervisor: 'Supervisor', commander: 'Commander', administrator: 'Administrator', stage_manager: 'Stage manager', sound_engineer: 'Sound',
+  lighting_operator: 'Lights', screen_operator: 'Screens', safety_officer: 'Safety officer', security_chief: 'Security chief',
 }
 export const ROLE_COLOR: Partial<Record<Role, string>> = {
   medical_responder: '#ff6b81', security_responder: '#64d2ff', fire_safety: '#ff9f0a', logistics: '#ffc94d', supervisor: '#00ff00',

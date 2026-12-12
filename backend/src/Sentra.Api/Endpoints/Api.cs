@@ -243,6 +243,9 @@ public static class Api
         app.MapGet("/api/gateway/hub-key", (HubSigner s) => Ok(new { key_id = HubSigner.KeyId, algorithm = "ECDSA-P256-SHA256", signature_format = "der-base64url", public_key_pem = s.PublicKeyPem }))
             .AllowAnonymous();
 
+        // ---------- digital red card ----------
+        RedCards.Map(api);
+
         // ---------- audit and analytics (M2-16, M2-18) ----------
         api.MapGet("/audit", async (Guid event_id, Guid? entity_id, int? limit, SentraDb db) =>
         {
