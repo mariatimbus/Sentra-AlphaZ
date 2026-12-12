@@ -3,6 +3,7 @@ import type { Category, CrowdForecast, Incident, IncidentStatus, Message, Priori
 import { CHANNEL_FOR, CHATTER, keyOf, ME, message, seedMessages } from './data/chat'
 import { seed } from './data/seed'
 import { EVENT_ID, toLatLon, toXZ, zoneById, ZONES } from './data/venue'
+import { uuid } from './uuid'
 
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
@@ -180,7 +181,7 @@ export function reducer(s: State, a: Action): State {
     }
     case 'create_incident': {
       const z = zoneById(a.zoneId)!
-      const id = crypto.randomUUID()
+      const id = uuid()
       const inc: Incident = {
         id, event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
         location: { zone_id: z.id, coordinates: null, observed_at: isoAt(s.now), accuracy_m: null, source: 'manual' },
@@ -309,11 +310,11 @@ function spawn(s: State, now: number, rand: number): State {
   const a = rand * 977
   const x = z.x + Math.cos(a) * z.r * 0.6
   const zz = z.z + Math.sin(a) * z.r * 0.6
-  const id = crypto.randomUUID()
+  const id = uuid()
   const inc: Incident = {
     id, event_id: EVENT_ID, category, priority, description,
     location: { zone_id: z.id, coordinates: toLatLon(x, zz), observed_at: isoAt(now), accuracy_m: 10, source: 'gps' },
-    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: crypto.randomUUID(),
+    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: uuid(),
     created_at: isoAt(now), updated_at: isoAt(now), version: 1,
   }
   const hops = 1 + (s.spawned % 3)

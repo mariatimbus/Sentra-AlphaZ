@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, type Dispatch } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { devToken, supabase } from './auth/supabase'
+import { uuid } from './uuid'
 import { setChat, ME, type ApiChannel } from './data/chat'
 import { EVENT_ID, zoneById } from './data/venue'
 import type { Action, State } from './store'
@@ -33,7 +34,6 @@ export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[
   label: [a.action.replaceAll('_', ' '), a.to_status && a.from_status !== a.to_status ? `→ ${a.to_status.replace('_', ' ')}` : '', a.reason ? `· ${a.reason}` : ''].filter(Boolean).join(' '),
 }))
 
-const uuid = () => crypto.randomUUID()
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Connects the store to the backend; returns the dispatcher the UI uses (server-bound actions go to REST, the rest stays local). */
