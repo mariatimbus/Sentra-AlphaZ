@@ -29,6 +29,31 @@ public class IncidentFlowTests : IClassFixture<TestApp>
         JsonSerializer.Deserialize<Dictionary<string, object>>(JsonSerializer.Serialize(extra))!.Append(new("request_id", Guid.NewGuid())).Append(new("expected_version", version)).ToDictionary();
 
     [Fact]
+    public async Task A_supervisor_can_resolve_any_open_incident_with_a_reason_and_the_responder_is_released()
+    {
+        var admin = app.Admin();
+        // straight from reported: handled on the spot
+        var a = await Create(admin);
+        var aId = a.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync($"/api/incidents/{aId}/status", J.Body(Step(1, new { status = "resolved", reason = " " })))).StatusCode);
+        var done = await (await admin.PostAsync($"/api/incidents/{aId}/status", J.Body(Step(1, new { status = "resolved", reason = "Handled on the spot" })))).Read();
+        Assert.Equal("resolved", done.GetProperty("status").GetString());
+
+        // while assigned: the responder becomes available again
+        var b = await Create(admin);
+        var bId = b.GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsync($"/api/incidents/{bId}/assign", J.Body(Step(1, new { staff_id = TestApp.StaffNo(7) })))).StatusCode);
+        var r = await (await admin.PostAsync($"/api/incidents/{bId}/status", J.Body(Step(2, new { status = "resolved", reason = "False alarm" })))).Read();
+        Assert.Equal(JsonValueKind.Null, r.GetProperty("assignee_id").ValueKind);
+        var staff = await (await admin.GetAsync($"/api/staff?event_id={TestApp.Event}")).Read();
+        Assert.Equal("available", staff.EnumerateArray().First(x => x.GetProperty("id").GetGuid() == TestApp.StaffNo(7)).GetProperty("status").GetString());
+
+        // a volunteer still cannot
+        var c = await Create(admin);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await app.Volunteer(3)).PostAsync($"/api/incidents/{c.GetProperty("id").GetGuid()}/status", J.Body(Step(1, new { status = "resolved", reason = "x" })))).StatusCode);
+    }
+
+    [Fact]
     public async Task Health_is_public_and_the_api_is_not()
     {
         Assert.Equal(HttpStatusCode.OK, (await app.CreateClient().GetAsync("/health")).StatusCode);

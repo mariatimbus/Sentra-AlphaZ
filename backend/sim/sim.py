@@ -127,22 +127,22 @@ def run_pi(a):
         who = random.choice(field)
         s = who["id"]
         r = random.random()
-        if r < 0.45:
+        if r < 0.50:
             z = random.choice(zones)
             loc = {"zone_id": z["id"], "coordinates": {"latitude": z["latitude"] + random.uniform(-3e-4, 3e-4),
                                                        "longitude": z["longitude"] + random.uniform(-3e-4, 3e-4)},
                    "observed_at": ts(datetime.now(timezone.utc)), "accuracy_m": random.choice([5, 10, 20]), "source": "gps"}
             return envelope(key, s, "location", {"location": loc}), f"location  {names[s]} -> {z['short']}"
-        if r < 0.62:
+        if r < 0.67:
             st = random.choice(["available", "available", "busy", "off_duty"])
             return envelope(key, s, "status", {"status": st}), f"status    {names[s]} -> {st}"
-        if r < 0.88:
+        if r < 0.955:
             depts = {d for role in who["roles"] for d in ROLE_DEPTS.get(role, [])}
             ch = random.choice([c for c in channels if not c["admin_only"] and c["name"] != "announcements"
                                 and (c["department"] is None or c["department"] in depts)])  # the hub enforces channel rules
             body = random.choice(CHAT)
             return envelope(key, s, "message", {"body": body}, channel=ch["id"]), f"message   {names[s]} in #{ch['name']}: {body}"
-        if r < 0.97:
+        if r < 0.993:  # about one incident a minute at the default speed
             cat, pr, desc = random.choice(REPORTS)
             z = random.choice(zones)
             loc = {"zone_id": z["id"], "coordinates": None, "observed_at": ts(datetime.now(timezone.utc)), "accuracy_m": None, "source": "manual"}
