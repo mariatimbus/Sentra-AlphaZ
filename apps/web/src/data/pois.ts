@@ -36,9 +36,10 @@ const list: [PoiCategory, string, P, number?][] = [
   ['stage', 'Porc Music Spot', [749, 767], 8], ['stage', 'Mafia Food Familia Music Spot', [727, 758], 9],
   ['stage', 'Domeniile Mitroi Music Spot', [746, 849], 10],
   // restaurants (cyan numbers)
-  ['restaurant', 'Bao House', [491, 755], 1], ['restaurant', 'Treevi Pizza', [519, 770], 2], ['restaurant', 'La Mici', [544, 785], 3],
-  ['restaurant', 'Cartofisserie', [567, 799], 4], ['restaurant', 'Splendid Chicken', [591, 813], 5], ['restaurant', 'August Rumenit', [620, 828], 6],
-  ['restaurant', 'Burgr Factory', [647, 845], 7], ['restaurant', 'Noodle Pack', [670, 858], 8], ['restaurant', 'Burgerati', [692, 871], 9],
+  // 1-9: the official map floats these ~34 px out on the ground; here they sit at the front of their stall
+  ['restaurant', 'Bao House', [501, 738], 1], ['restaurant', 'Treevi Pizza', [529, 753], 2], ['restaurant', 'La Mici', [554, 768], 3],
+  ['restaurant', 'Cartofisserie', [577, 782], 4], ['restaurant', 'Splendid Chicken', [601, 796], 5], ['restaurant', 'August Rumenit', [630, 811], 6],
+  ['restaurant', 'Burgr Factory', [657, 828], 7], ['restaurant', 'Noodle Pack', [680, 841], 8], ['restaurant', 'Burgerati', [702, 854], 9],
   ['restaurant', "Domino's Pizza", [816, 891], 10], ['restaurant', 'Burger Mafia', [695, 752], 11], ['restaurant', 'Pizza Mafia', [714, 741], 12],
   ['restaurant', 'Shaormeria Băneasa', [692, 727], 13], ['restaurant', 'Burgeria Cotroceni', [664, 689], 14],
   ['restaurant', 'Pescăria lui Matei', [637, 677], 15], ['restaurant', 'Texas BBQ', [614, 665], 16], ['restaurant', 'Famous Waffles', [591, 650], 17],

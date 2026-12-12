@@ -84,7 +84,7 @@ export function Detail() {
       <p className="detail-desc">{inc.description}</p>
       <dl className="facts">
         <div><dt>Reported</dt><dd>{ago(s.now - Date.parse(inc.created_at))}</dd></div>
-        <div><dt>Position</dt><dd title={inc.location.coordinates ? `${inc.location.coordinates.latitude}, ${inc.location.coordinates.longitude}` : undefined}>{inc.location.coordinates ? `GPS ±${inc.location.accuracy_m ?? '?'} m` : 'Zone only (manual)'}</dd></div>
+        <div><dt>Position</dt><dd title={inc.location.coordinates ? `${inc.location.coordinates.latitude}, ${inc.location.coordinates.longitude}` : undefined}>{!inc.location.coordinates ? 'Zone only (manual)' : inc.location.source === 'gps' ? `GPS ±${inc.location.accuracy_m ?? '?'} m` : 'Pinned on map'}</dd></div>
         <div><dt>Assignee</dt><dd>{assignee?.display_name ?? 'Unassigned'}</dd></div>
       </dl>
 

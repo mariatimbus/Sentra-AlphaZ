@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { S, iso } from '../data/venue'
 import * as L from '../data/layout'
 import { POIS } from '../data/pois'
+import { walkCost } from '../data/nav'
 import { Builder, PX, hm, type P } from './geo'
 import { loadFonts, symbolAtlas, textTexture, wordmark } from './textures'
 
@@ -242,6 +243,18 @@ function buildStructures() {
   return b.geometry()
 }
 
+/** Pieces of a paving line that lie on the walkway, so it never runs across islands, lawns or stalls. */
+function paved([a, z]: [P, P]): P[][] {
+  const n = Math.ceil(Math.hypot(z[0] - a[0], z[1] - a[1]) / 2), runs: P[][] = []
+  let run: P[] = []
+  for (let k = 0; k <= n; k++) {
+    const p: P = [a[0] + ((z[0] - a[0]) * k) / n, a[1] + ((z[1] - a[1]) * k) / n]
+    if (walkCost(...iso(p)) === 1) run.push(p)
+    else { if (run.length > 1) runs.push([run[0], run[run.length - 1]]); run = [] }
+  }
+  if (run.length > 1) runs.push([run[0], run[run.length - 1]])
+  return runs
+}
 /** Everything painted flat on the ground. Layers are 12 cm apart so none of them flicker. */
 function buildGround() {
   const b = new Builder()
@@ -250,7 +263,7 @@ function buildGround() {
   b.flat(L.PLAZA, '#ececec', 0.36)
   L.GREY.forEach((p) => b.flat(p, '#c3c2c4', 0.48))
   L.LANES.forEach(([a, z, w, c]) => b.strip([a, z], w, c, 0.6))
-  L.PAVING.forEach((p) => b.strip(p, 1.6, '#f4f4f4', 0.6))
+  L.PAVING.forEach((p) => paved(p).forEach((run) => b.strip(run, 1, '#f4f4f4', 0.6)))
   L.ISLANDS.forEach((i) => b.flat(i.pts, '#73236f', 0.72))
   L.LAWNS.forEach((p) => b.flat(p, '#1f8663', 0.84))
   L.PATCHES.forEach(([p, c]) => b.flat(p, c, 0.84))

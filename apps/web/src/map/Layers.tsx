@@ -8,6 +8,24 @@ import { C, PRIORITY_COLOR, STAFF_COLOR } from '../theme'
 import { isOpen, isStale, posOf, rankCandidates, useStore, visibleIncidents } from '../store'
 import type { Incident, Priority } from '../types'
 
+/** While a report is being pinned, the next click on the ground places the pin; the pin stays visible until the form closes. */
+export function ReportPin() {
+  const { s, d } = useStore()
+  return (
+    <>
+      {s.pinning && (
+        <mesh rotation-x={-Math.PI / 2} position-y={8}
+          onClick={(e) => { e.stopPropagation(); document.body.style.cursor = ''; d({ type: 'pin', active: false, at: [e.point.x, e.point.z] }) }}
+          onPointerMove={() => { document.body.style.cursor = 'crosshair' }} onPointerOut={() => { document.body.style.cursor = '' }}>
+          <planeGeometry args={[6000, 6000]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
+      {s.pin && <Html position={[s.pin[0], 0, s.pin[1]]} zIndexRange={[12, 0]} style={{ pointerEvents: 'none' }}><span className="report-pin" aria-label="Reported location" /></Html>}
+    </>
+  )
+}
+
 // One slab per zone: height and colour step with forecast occupancy (free / moderate / high). Unknown stays grey.
 const levelColor = (r: number) => (r > 0.8 ? C.red : r > 0.5 ? C.gold : C.green)
 
