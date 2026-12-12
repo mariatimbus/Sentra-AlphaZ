@@ -1,0 +1,10 @@
+{
+  "name": "sentra-mobile-webui",
+  "private": true,
+  "type": "module",
+  "description": "Phone UI built from the web command center's own components (apps/web/src). Output goes into the Android app assets.",
+  "scripts": {
+    "build": "node ../../web/node_modules/vite/bin/vite.js build",
+    "dev": "node ../../web/node_modules/vite/bin/vite.js"
+  }
+}

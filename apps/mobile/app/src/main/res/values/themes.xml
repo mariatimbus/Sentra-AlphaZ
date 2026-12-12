@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.Sentra" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Doar noapte, ca centrul de comandă web: fereastra pornește pe #050505, fără flash alb. -->
+    <style name="Theme.Sentra" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

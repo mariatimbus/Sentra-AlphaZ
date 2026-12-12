@@ -1,0 +1,23 @@
+/* Only what the web command center does not have: SOS and the responder's decision. Same tokens (apps/web/src/index.css). */
+.app.phone .topbar { gap: 6px; }
+.app.phone .views button span { display: none; }
+.app.phone .views button { padding: 0 12px; }
+.app.phone .net { cursor: pointer; }
+
+/* SOS: solid critical red with black text (Black On Signal Rule), condensed display face like severity pills */
+.btn--sos { background: var(--red); border-color: var(--red); color: #000; font: 400 16px/1 var(--display); letter-spacing: .06em; height: 40px; padding: 0 14px; }
+.btn--sos:hover:not(:disabled) { background: #ff6a61; border-color: #ff6a61; }
+.sos-form h3 { display: flex; align-items: center; gap: 8px; color: var(--red); }
+
+/* my decision on an assigned incident: gold while on the phone or at the gateway, green once the hub has it, red if refused */
+.decision { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--edge-2); }
+.decision--wait { color: var(--gold); border-color: #ffc94d66; }
+.decision--ok { color: var(--green); border-color: #00ff0059; }
+.decision--bad { color: var(--red); border-color: #ff453a73; background: #ff453a14; }
+
+/* the phone has no desktop shell: always the stacked phone layout */
+@media (min-width: 761px) {
+  .app.phone { grid-template-columns: 1fr; grid-template-rows: 52px minmax(0, 1fr); }
+  .app.phone .panel { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: 82dvh; transform: translateY(calc(100% - 66px)); }
+  .app.phone .panel.is-up { transform: none; }
+}

@@ -48,5 +48,6 @@ data class Incident(
     val longitude: Double?,
     val stillAssigned: Boolean,
     val updatedAt: Instant,
+    val priority: Priority = Priority.URGENT,
     val ack: IncidentAck?,
 )

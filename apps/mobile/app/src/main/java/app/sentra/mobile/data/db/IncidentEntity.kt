@@ -24,6 +24,8 @@ data class IncidentEntity(
     val longitude: Double?,
     @ColumnInfo(name = "still_assigned") val stillAssigned: Boolean,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+    // v5: prioritatea din envelope-ul de asignare (harta și foaia de incidente o afișează)
+    @ColumnInfo(defaultValue = "urgent") val priority: String = "urgent",
     @ColumnInfo(name = "ack_message_id") val ackMessageId: String? = null,
     @ColumnInfo(name = "ack_accepted") val ackAccepted: Boolean? = null,
     @ColumnInfo(name = "ack_reason") val ackReason: String? = null,
@@ -39,6 +41,7 @@ data class IncidentEntity(
     fun toModel() = Incident(
         id, eventId, version, IncidentStatus.fromWire(status), IncidentCategory.fromWire(category), description,
         zoneId, latitude, longitude, stillAssigned, updatedAt,
+        priority = app.sentra.mobile.data.model.Priority.entries.firstOrNull { it.wire == priority } ?: app.sentra.mobile.data.model.Priority.URGENT,
         ack = if (ackMessageId != null && ackAccepted != null && ackState != null && ackCreatedAt != null && ackExpiresAt != null) {
             IncidentAck(
                 ackMessageId, ackAccepted, ackReason, ackExpectedVersion ?: version, ackCreatedAt, ackExpiresAt, ackState,

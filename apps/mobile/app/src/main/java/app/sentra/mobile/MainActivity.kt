@@ -4,7 +4,14 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import app.sentra.mobile.ui.components.filmGrain
+import app.sentra.mobile.ui.theme.Sentra
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,13 +50,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         openRequest.value = intent?.getStringExtra(AlertNotifier.EXTRA_OPEN)
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Lumea e doar de noapte: bare de sistem transparente cu iconițe albe.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val app = application as SentraApp
         val repository = app.chatRepository
 
         setContent {
             SentraTheme {
+              Box(Modifier.fillMaxSize().background(Sentra.Night).filmGrain()) {
                 val nav = rememberNavController()
+                val linkHealth by app.downlink.health.collectAsStateWithLifecycle()
+                val linkText by app.downlink.status.collectAsStateWithLifecycle()
                 val incidents by app.incidentRepository.observe().collectAsStateWithLifecycle(emptyList())
                 val openCount = incidents.count { it.stillAssigned && it.status.isOpen }
                 val request by openRequest
@@ -66,6 +80,8 @@ class MainActivity : ComponentActivity() {
                             openIncidents = openCount,
                             onIncidents = { nav.navigate("incidents") },
                             onMap = { nav.navigate("map") },
+                            linkHealth = linkHealth,
+                            linkText = linkText,
                             onSos = { description ->
                                 // În scope-ul aplicației: SOS-ul se salvează și se trimite chiar dacă ecranul se schimbă.
                                 app.appScope.launch { app.reportRepository.sos(description) }
@@ -84,6 +100,7 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel { IncidentsViewModel(app.incidentRepository, app.downlink.status) },
                             onBack = { nav.popBackStack() },
                             onMap = { id -> nav.navigate(if (id == null) "map" else "map?focus=$id") },
+                            linkHealth = linkHealth,
                         )
                     }
                     composable(
@@ -119,6 +136,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+              }
             }
         }
     }

@@ -70,6 +70,7 @@ class DownlinkProcessor(
                     category = p.optStringOrNull("category"), description = p.optString("description"),
                     zoneId = p.optStringOrNull("zone_id")?.lowercase(),
                     latitude = p.optDoubleOrNull("latitude"), longitude = p.optDoubleOrNull("longitude"),
+                    priority = e.priority,
                 )
                 if (changed) DownlinkResult.NewAssignment(id, p.optString("description")) else DownlinkResult.Ignored("old_version")
             }
