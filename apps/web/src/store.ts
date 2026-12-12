@@ -3,6 +3,10 @@ import type { Category, CrowdForecast, Incident, IncidentStatus, Message, Priori
 import { CHANNEL_FOR, CHATTER, keyOf, ME, message, seedMessages } from './data/chat'
 import { seed } from './data/seed'
 import { EVENT_ID, toLatLon, toXZ, zoneById, ZONES } from './data/venue'
+import { uuid } from './uuid'
+
+/** Where a new report happened: a GPS fix or a point pinned on the map (ground metres). */
+export interface ReportAt { x: number; z: number; accuracy: number | null; source: 'gps' | 'manual' }
 
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
@@ -29,11 +33,17 @@ export interface State {
   readAt: Record<string, number> // conversation key → last time the supervisor looked at it
   chatted: number
   live: boolean // backed by the SENTRA backend (live.ts); the simulation is off
+  pinning?: boolean // the next map click places the report pin
+  pin?: [number, number] | null // ground point picked on the map for a new report
 }
 
 export const SUPERVISOR = 'Ana Z.'
 export const ESCALATE_AFTER_MS = 3 * 60_000
 export const STALE_AFTER_MS = 5 * 60_000
+
+export const locationOf = (zoneId: string, at: ReportAt | undefined, observedAt: string): Incident['location'] => ({
+  zone_id: zoneId, coordinates: at ? toLatLon(at.x, at.z) : null, observed_at: observedAt, accuracy_m: at?.accuracy ?? null, source: at?.source ?? 'manual',
+})
 
 export function initialState(now = Date.now(), live = false): State {
   if (live) return {
@@ -60,9 +70,10 @@ export type Action =
   | { type: 'toggle_priority'; value: Priority }
   | { type: 'toggle_layer'; value: Layer }
   | { type: 'dispatch'; incidentId: string; staffId: string; override: boolean }
-  | { type: 'set_status'; incidentId: string; status: IncidentStatus }
+  | { type: 'set_status'; incidentId: string; status: IncidentStatus; reason?: string }
   | { type: 'ack_alert'; incidentId: string }
-  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string }
+  | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string; at?: ReportAt }
+  | { type: 'pin'; active: boolean; at?: [number, number] | null }
   | { type: 'set_network'; value: NetworkState }
   | { type: 'toggle_sim' }
   | { type: 'clear_error' }
@@ -71,7 +82,7 @@ export type Action =
   | { type: 'read'; key: string }
   // live mode (live.ts): server state in, server errors out
   | { type: 'sync'; incidents: Incident[]; staff: Staff[]; crowd: CrowdForecast[]; messages: Message[] }
-  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses'] }
+  | { type: 'upsert'; incidents?: Incident[]; staff?: Staff[]; messages?: Message[]; analyses?: State['analyses']; crowd?: CrowdForecast[] }
   | { type: 'timeline'; incidentId: string; entries: TimelineEntry[] }
   | { type: 'fail'; error: string }
 
@@ -143,6 +154,7 @@ export function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'select_incident': return { ...s, selectedIncident: a.id, error: null }
     case 'select_zone': return { ...s, selectedZone: a.id }
+    case 'pin': return { ...s, pinning: a.active, pin: a.at === undefined ? s.pin : a.at }
     case 'toggle_category': return { ...s, categories: toggle(s.categories, a.value) }
     case 'toggle_priority': return { ...s, priorities: toggle(s.priorities, a.value) }
     case 'toggle_layer': return { ...s, layers: toggle(s.layers, a.value) }
@@ -175,15 +187,15 @@ export function reducer(s: State, a: Action): State {
       let staff = s.staff
       if ((a.status === 'resolved' || a.status === 'cancelled') && inc.assignee_id)
         staff = s.staff.map((p) => (p.id === inc.assignee_id ? { ...p, status: 'available' as const, version: p.version + 1 } : p))
-      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
+      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}${a.reason ? ` · ${a.reason}` : ''}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
       return updateIncident({ ...s, staff }, inc.id, { status: a.status }, ['human', label])
     }
     case 'create_incident': {
       const z = zoneById(a.zoneId)!
-      const id = crypto.randomUUID()
+      const id = uuid()
       const inc: Incident = {
         id, event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
-        location: { zone_id: z.id, coordinates: null, observed_at: isoAt(s.now), accuracy_m: null, source: 'manual' },
+        location: locationOf(z.id, a.at, isoAt(s.now)),
         status: 'reported', reporter_id: s.staff.find((p) => p.roles.includes('supervisor'))!.id, assignee_id: null,
         source_message_id: null, created_at: isoAt(s.now), updated_at: isoAt(s.now), version: 1,
       }
@@ -213,6 +225,7 @@ export function reducer(s: State, a: Action): State {
       staff: a.staff ? merge(s.staff, a.staff) : s.staff,
       messages: a.messages ? sortByTime(merge(s.messages, a.messages)) : s.messages,
       analyses: a.analyses ? merge(s.analyses, a.analyses) : s.analyses,
+      crowd: a.crowd ?? s.crowd, // whole set: forecasts have no id
       lastSync: Date.now(),
     }
     case 'timeline': return { ...s, timeline: [...s.timeline.filter((e) => e.incident_id !== a.incidentId), ...a.entries] }
@@ -309,11 +322,11 @@ function spawn(s: State, now: number, rand: number): State {
   const a = rand * 977
   const x = z.x + Math.cos(a) * z.r * 0.6
   const zz = z.z + Math.sin(a) * z.r * 0.6
-  const id = crypto.randomUUID()
+  const id = uuid()
   const inc: Incident = {
     id, event_id: EVENT_ID, category, priority, description,
     location: { zone_id: z.id, coordinates: toLatLon(x, zz), observed_at: isoAt(now), accuracy_m: 10, source: 'gps' },
-    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: crypto.randomUUID(),
+    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: uuid(),
     created_at: isoAt(now), updated_at: isoAt(now), version: 1,
   }
   const hops = 1 + (s.spawned % 3)

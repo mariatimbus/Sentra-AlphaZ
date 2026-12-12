@@ -65,6 +65,7 @@ export function Detail() {
   const { s, d } = useStore()
   const inc = s.incidents.find((i) => i.id === s.selectedIncident)
   const [override, setOverride] = useState('')
+  const [resolving, setResolving] = useState(false)
   if (!inc) return <section className="detail"><p className="empty">Select an incident on the map or in the queue.</p></section>
   const zone = zoneById(inc.location.zone_id)
   const ai = s.analyses.find((a) => a.source_message_id === inc.source_message_id)
@@ -83,7 +84,7 @@ export function Detail() {
       <p className="detail-desc">{inc.description}</p>
       <dl className="facts">
         <div><dt>Reported</dt><dd>{ago(s.now - Date.parse(inc.created_at))}</dd></div>
-        <div><dt>Position</dt><dd title={inc.location.coordinates ? `${inc.location.coordinates.latitude}, ${inc.location.coordinates.longitude}` : undefined}>{inc.location.coordinates ? `GPS ±${inc.location.accuracy_m ?? '?'} m` : 'Zone only (manual)'}</dd></div>
+        <div><dt>Position</dt><dd title={inc.location.coordinates ? `${inc.location.coordinates.latitude}, ${inc.location.coordinates.longitude}` : undefined}>{!inc.location.coordinates ? 'Zone only (manual)' : inc.location.source === 'gps' ? `GPS ±${inc.location.accuracy_m ?? '?'} m` : 'Pinned on map'}</dd></div>
         <div><dt>Assignee</dt><dd>{assignee?.display_name ?? 'Unassigned'}</dd></div>
       </dl>
 
@@ -130,13 +131,35 @@ export function Detail() {
       )}
       {!open && s.error && <p className="error" role="alert"><ShieldAlert size={14} />{s.error}</p>}
 
+      {open && resolving && <ResolveConfirm key={inc.id} onCancel={() => setResolving(false)}
+        onConfirm={(reason) => { d({ type: 'set_status', incidentId: inc.id, status: 'resolved', reason }); setResolving(false) }} />}
       <div className="actions">
         {open && inc.status !== 'escalated' && <button className="btn btn--warn" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'escalated' })}><ChevronRight size={14} />Escalate</button>}
-        {open && <button className="btn" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'resolved' })}><Check size={14} />Confirm resolved</button>}
+        {open && !resolving && <button className="btn" onClick={() => setResolving(true)}><Check size={14} />Confirm resolved</button>}
         {!open && <button className="btn" onClick={() => d({ type: 'set_status', incidentId: inc.id, status: 'reported' })}>Reopen</button>}
       </div>
       <Timeline />
     </section>
+  )
+}
+
+const RESOLUTIONS = ['Handled on site', 'Patient handed to ambulance', 'False alarm', 'Area cleared', 'Fixed']
+
+/** Resolution is a supervisor's confirmation with a note for the audit trail, not a single stray click. */
+function ResolveConfirm({ onConfirm, onCancel }: { onConfirm: (reason: string) => void; onCancel: () => void }) {
+  const [note, setNote] = useState('')
+  return (
+    <form className="resolve-confirm" onSubmit={(e) => { e.preventDefault(); if (note.trim()) onConfirm(note.trim()) }} aria-label="Confirm resolution">
+      <h4><Check size={14} />Confirm the incident is resolved</h4>
+      <div className="chips" role="group" aria-label="Common resolutions">
+        {RESOLUTIONS.map((r) => <button type="button" key={r} className={`chip${note === r ? ' is-on' : ''}`} onClick={() => setNote(r)}>{r}</button>)}
+      </div>
+      <label>What was done<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Short note for the log" maxLength={300} autoFocus /></label>
+      <div className="resolve-actions">
+        <button type="button" className="btn" onClick={onCancel}>Back</button>
+        <button className="btn btn--primary" disabled={!note.trim()}><Check size={14} />Resolve</button>
+      </div>
+    </form>
   )
 }
 

@@ -158,6 +158,21 @@ public class GatewayEnvelopeSeen
     public DateTime ReceivedAt { get; set; }
 }
 
+/// Downlink (hub → gateway → phones): envelopes signed by the hub, read by gateways in seq order.
+public class OutboxEntry
+{
+    public long Seq { get; set; }
+    public Guid EventId { get; set; }
+    public required string Type { get; set; }      // message | assignment | incident_update
+    public required string DedupeKey { get; set; } // one entry per message, per incident version
+    public Guid MessageId { get; set; }
+    public Guid? RecipientId { get; set; }
+    public Guid? IncidentId { get; set; }
+    public required string EnvelopeJson { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+}
+
 public class AiAnalysisRecord
 {
     public Guid Id { get; set; }

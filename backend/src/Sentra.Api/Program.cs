@@ -30,12 +30,17 @@ builder.Services.AddScoped<Notifier>();
 builder.Services.AddScoped<Incidents>();
 builder.Services.AddScoped<Idempotency>();
 builder.Services.AddScoped<Gateway>();
+builder.Services.AddSingleton<HubSigner>();
+builder.Services.AddSingleton<OutboxSignal>();
+builder.Services.AddScoped<Outbox>();
 builder.Services.AddSingleton<AiQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AiQueue>());
 builder.Services.AddHostedService<EscalationEngine>();
 builder.AddSupabaseAuth();
+var corsOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173", "http://localhost:5199"];
+var corsPrivate = builder.Configuration.GetValue("Cors:AllowPrivateNetwork", false); // consoles opened from phones/laptops on the event LAN
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:5173", "http://localhost:5199"])
+    .SetIsOriginAllowed(origin => corsOrigins.Contains(origin) || (corsPrivate && Cors.IsPrivateNetwork(origin)))
     .AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
@@ -64,3 +69,16 @@ app.MapHub<OperationsHub>("/hubs/operations");
 app.Run();
 
 public partial class Program { }
+
+static class Cors
+{
+    /// localhost, *.local (mDNS) and private or CGNAT IPv4 (10/8, 172.16/12, 192.168/16, 100.64/10 as used by Tailscale)
+    public static bool IsPrivateNetwork(string origin)
+    {
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var u)) return false;
+        if (u.IsLoopback || u.Host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)) return true;
+        if (!System.Net.IPAddress.TryParse(u.Host, out var ip) || ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        var b = ip.GetAddressBytes();
+        return b[0] == 10 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 100 && b[1] is >= 64 and <= 127);
+    }
+}

@@ -8,6 +8,7 @@ import type { Category, Incident, Priority } from '../types'
 import { ago } from './Chrome'
 import { Avatar, SERVER_ICON as ICON } from './Chat'
 import { Insights } from './Insights'
+import { Twin } from './Twin'
 import { API, call } from '../live'
 import { EVENT_ID } from '../data/venue'
 import type { Staff } from '../types'
@@ -15,7 +16,8 @@ import type { Staff } from '../types'
 type Show = 'open' | 'closed' | 'all'
 
 export function Admin({ active, onShowOnMap }: { active: boolean; onShowOnMap: () => void }) {
-  const [tab, setTab] = useState<'incidents' | 'people' | 'insights'>('incidents')
+  const [tab, setTab] = useState<'incidents' | 'people' | 'insights' | 'twin'>('incidents')
+  const [twinOpened, setTwinOpened] = useState(false) // the what-if copy (and its second 3D map) only exists once asked for, then survives tab switches
   return (
     <section className="admin" aria-label="Admin" hidden={!active}>
       <header className="admin-head">
@@ -24,9 +26,11 @@ export function Admin({ active, onShowOnMap }: { active: boolean; onShowOnMap: (
           <button role="tab" aria-selected={tab === 'incidents'} onClick={() => setTab('incidents')}>Incidents</button>
           <button role="tab" aria-selected={tab === 'people'} onClick={() => setTab('people')}>People &amp; servers</button>
           <button role="tab" aria-selected={tab === 'insights'} onClick={() => setTab('insights')}>Insights</button>
+          <button role="tab" aria-selected={tab === 'twin'} onClick={() => { setTab('twin'); setTwinOpened(true) }}>What-if</button>
         </div>
       </header>
-      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : <Insights />}
+      {tab === 'incidents' ? <Incidents onShowOnMap={onShowOnMap} /> : tab === 'people' ? <People /> : tab === 'insights' ? <Insights /> : null}
+      {twinOpened && <div hidden={tab !== 'twin'}><Twin active={active && tab === 'twin'} /></div>}
     </section>
   )
 }

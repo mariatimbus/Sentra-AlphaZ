@@ -1,6 +1,7 @@
 // SIMULATION: synthetic conversations. Servers group the operational channels from the spec (§3.3).
 import type { Category, Message, Priority } from '../types'
 import { EVENT_ID } from './venue'
+import { uuid } from '../uuid'
 
 // shortcut: ME and SERVERS are module-level `let`s that live mode overwrites once (setChat); move them into the store if they ever change mid-session
 export let ME = '00000000-0000-0000-0000-000000000315' // Ana Z. · Sup, the supervisor at this console
@@ -57,7 +58,7 @@ export const CHANNEL_FOR: Record<Category, string> = {
 
 export const QUICK = ['On my way', 'On site', 'Need medical here', 'Need backup', 'All clear']
 
-export function message(sender: string, to: { channel: string } | { recipient: string }, body: string, priority: Priority, at: number, state: Message['delivery_state'] = 'delivered', id: string = crypto.randomUUID()): Message {
+export function message(sender: string, to: { channel: string } | { recipient: string }, body: string, priority: Priority, at: number, state: Message['delivery_state'] = 'delivered', id: string = uuid()): Message {
   return {
     id, event_id: EVENT_ID, sender_id: sender,
     channel_id: 'channel' in to ? to.channel : null, recipient_id: 'recipient' in to ? to.recipient : null,

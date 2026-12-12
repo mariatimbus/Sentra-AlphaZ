@@ -55,6 +55,17 @@ public class GatewayAndChannelTests : IClassFixture<TestApp>
     }
 
     [Fact]
+    public async Task Phone_messages_follow_the_same_channel_rules_as_the_console()
+    {
+        // staff 2 is medical; staff 15 is the supervisor (security)
+        Assert.Equal("not_a_channel_member", (await Send(Env("message", new { body = "x" }, sender: 2, channel: await Channel("security"))))[0].Reason);
+        Assert.Equal("announcements_are_for_supervisors", (await Send(Env("message", new { body = "x" }, sender: 2, channel: await Channel("announcements"))))[0].Reason);
+        Assert.Equal("unknown_recipient", (await Send(Env("message", new { body = "x" }, sender: 2, recipient: Guid.NewGuid())))[0].Reason);
+        Assert.Equal("accepted", (await Send(Env("message", new { body = "Teams to positions" }, sender: 15, channel: await Channel("announcements"))))[0].Result);
+        Assert.Equal("accepted", (await Send(Env("message", new { body = "Need a stretcher" }, sender: 2, channel: await Channel("medical"))))[0].Result);
+    }
+
+    [Fact]
     public async Task Reports_and_sos_become_incidents_with_a_stable_id()
     {
         var report = Env("incident_report", new { category = "medical", description = "Fan fainted at Essence" });
