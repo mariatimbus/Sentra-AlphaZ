@@ -54,6 +54,7 @@ Urls=http://0.0.0.0:5080
 ConnectionStrings__Sentra=Data Source=$APP/data/sentra.db
 Gateway__HubSigningKeyFile=$APP/data/hub-signing-key.pem
 Gateway__Keys__pi1=$(cat "$CONF/gateway.key")
+Gateway__KeyEvents__pi1=00000000-0000-0000-0000-000000000001
 Cors__AllowPrivateNetwork=true
 EOF
   chmod 600 "$CONF/hub.env"

@@ -19,8 +19,9 @@ public class OperationsHub(CurrentUser me, SentraDb db) : Hub
         await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.EventGroup(eventId));
         await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.UserGroup(me.Id));
         var staff = await me.StaffIn(eventId);
+        var eventAdmin = await me.IsEventAdmin(eventId);
         foreach (var c in await db.Channels.Where(c => c.EventId == eventId).ToListAsync())
-            if (Access.CanRead(c, staff, me.IsAdmin)) await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.ChannelGroup(c.Id));
+            if (Access.CanRead(c, staff, eventAdmin)) await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.ChannelGroup(c.Id));
         await base.OnConnectedAsync();
     }
 }
@@ -38,7 +39,13 @@ public class Notifier(IHubContext<OperationsHub> hub, SentraDb db, Outbox outbox
         await outbox.Incident(i);
     }
     public Task StaffUpdated(Staff s) => hub.Clients.Group(EventGroup(s.EventId)).SendAsync("StaffUpdated", s.Dto());
-    public Task AiAnalysisSuggested(Guid eventId, object analysis) => hub.Clients.Group(EventGroup(eventId)).SendAsync("AiAnalysisSuggested", analysis);
+    /// Only the people who may read the original message receive its analysis (it carries category, location text and rationale derived from the message).
+    public async Task AiAnalysisSuggested(Message m, object analysis)
+    {
+        if (m.ChannelId is { } c) { await hub.Clients.Group(ChannelGroup(c)).SendAsync("AiAnalysisSuggested", analysis); return; }
+        var users = await db.Staff.Where(s => (s.Id == m.RecipientId || s.Id == m.SenderId) && s.UserId != null).Select(s => s.UserId!).ToListAsync();
+        if (users.Count > 0) await hub.Clients.Groups(users.Select(UserGroup).ToList()).SendAsync("AiAnalysisSuggested", analysis);
+    }
 
     public async Task MessageReceived(Message m)
     {

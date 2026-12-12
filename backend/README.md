@@ -26,7 +26,8 @@ If `dotnet` is missing: `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -
 | `Supabase__Url` | Supabase project URL. Tokens are checked against its public keys. The keys are cached in `data/supabase-jwks.json`, so validation keeps working offline. |
 | `Supabase__JwtSecret` | Only for old projects that still sign with HS256, and for tests. |
 | `Gateway__Keys__<id>` | base64 key per gateway phone (`openssl rand -base64 32`). |
-| `Ai__BaseUrl`, `Ai__TimeoutSeconds` | M3's service (default `http://localhost:8000`, 3 s). When it is down, the rules fallback takes over. |
+| `Gateway__KeyEvents__<id>` | Event id(s), comma-separated, that this key may address. A key without a binding addresses no event. |
+| `Ai__BaseUrl`, `Ai__Token`, `Ai__TimeoutSeconds` | M3's service (default `http://127.0.0.1:8010`, loopback only; 3 s) and its bearer token, server-side only. When it is down or its answer is invalid, the same-policy fallback takes over and `/api/ai/status` shows why. |
 | `Escalation__TickSeconds` | How often the escalation engine runs (5 s). The timers themselves are set per event. |
 | `Cors__Origins__0` | Web console origin. |
 

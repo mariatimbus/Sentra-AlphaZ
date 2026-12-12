@@ -1,0 +1,4 @@
+# M3.2-E experiment only; the service does not need these (see reports/embedding/findings.md).
+-r requirements.txt
+onnxruntime==1.32.0
+tokenizers==0.23.3

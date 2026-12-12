@@ -2,13 +2,13 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SENTRA AI API",
-    "version": "0.1.0",
-    "description": "Proposed integration surface; endpoints are not implemented. UUIDs, UTC timestamps, event-scoped authorization. JSON syntax is valid YAML."
+    "version": "0.3.0",
+    "description": "Advisory incident-triage service used by the SENTRA edge backend. It classifies a message (POST /analyze), proposes a ranked list of responders (POST /dispatch), summarizes a snapshot of operational facts (POST /summary), runs a hypothetical scenario on a copy of a snapshot (POST /simulate) and assesses supplied crowd observations (POST /crowd). Every response is a suggestion: requires_human_review is always true and no endpoint changes incident, staff or message state.\n\nBoundary. The service is a loopback-only, same-host dependency of the edge backend. It is not a browser, mobile or gateway API and must not be exposed on a public or LAN interface. Callers are other SENTRA services, never end users.\n\nAuthentication. Every operation except GET /health requires 'Authorization: Bearer <token>'. The token is a service-to-service credential (SENTRA_AI_TOKEN on the AI service) and is unrelated to Supabase user tokens and to gateway credentials; never forward either of those to this service. No token value, event identifier or other deployment secret appears in this document.\n\nEvent allowlist. When SENTRA_AI_EVENT_IDS is configured (comma-separated UUIDs), a request whose event_id is not in the list is rejected with 403 forbidden_event after the body has been validated; when it is not configured, no event restriction applies. A strict pilot deployment must configure it.\n\nRequest pipeline and error precedence (first failing step wins): 401 bearer check; 503 no free concurrency slot; 400/413 Content-Length checks; 408 body reception deadline; 413 body byte limit; 400 body validation; 403 event allowlist; 413 responder limit (dispatch only); 500 unexpected failure. In particular a malformed body for a foreign event is 400, not 403, and an unauthenticated request is 401 before its body is read.\n\nError envelope. Errors produced by the application use {code, message}. Messages never echo submitted values. Errors produced below the application layer (for example a malformed Content-Length rejected by the HTTP server, or an aborted connection) may carry an empty body or no response at all, so callers must classify by HTTP status first and treat the envelope as optional. Unknown paths and unsupported methods return 404 not_found / 405 method_not_allowed to authenticated callers and 401 to unauthenticated callers.\n\nLimits. Request size, responder count, concurrency and body-reception time are deployment configuration (see x-sentra-deployment-limits) and are deliberately not encoded as schema constraints. The body-reception deadline bounds how long the service waits for the request body; it is not an inference or processing deadline, and the service makes no latency guarantee. A caller-side timeout abandons the response but the service does not guarantee that already admitted work is cancelled; its concurrency slot is released when that work finishes.\n\nCompatibility. Version 0.3.0 adds POST /summary, POST /simulate and POST /crowd and changes no existing path, request or response schema: GET /health, POST /analyze and POST /dispatch are unchanged. Consumers must tolerate nullable fields that the current engine never emits as null."
   },
   "servers": [
     {
-      "url": "http://localhost:8000",
-      "description": "Local development proposal"
+      "url": "http://127.0.0.1:8010",
+      "description": "Loopback-only same-host boundary for the SENTRA edge backend. Not a public browser or mobile API."
     }
   ],
   "security": [
@@ -17,69 +17,119 @@
     }
   ],
   "paths": {
-    "/analyze": {
-      "post": {
-        "operationId": "analyzeMessage",
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "summary": "Liveness and identity probe",
+        "security": [],
+        "description": "Unauthenticated, bypasses admission control, and does not exercise analysis or dispatch. A 200 means the process is serving; it does not prove that /analyze or /dispatch would succeed.",
         "responses": {
           "200": {
-            "description": "Success",
+            "description": "Service is up.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ai-analysis"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not authorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Version or idempotency conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "$ref": "#/components/schemas/Health"
+                },
+                "examples": {
+                  "rules": {
+                    "value": {
+                      "status": "ok",
+                      "mode": "rules",
+                      "model_version": "rules-0.3"
+                    }
+                  }
                 }
               }
             }
           }
-        },
+        }
+      }
+    },
+    "/analyze": {
+      "post": {
+        "operationId": "analyzeMessage",
+        "summary": "Classify one message",
+        "description": "Current behaviour (rules-0.3, deterministic, no side effects, nothing stored): returns whether the text reports an active incident, an optional category, a priority suggestion, the reported location text, the responsible department, missing fields and a coded explanation.\n\nReporter priority 'critical' or 'urgent' always yields is_incident=true. An explicit or ambiguous 'sos' yields an incident; clearly culinary use of the word does not.\n\nLimits of the engine. rules-0.3 matches listed Romanian and English words and phrases and applies cues for cancellation, negation and drills. It is not a detector and offers no detection guarantee: it can miss incidents (unlisted words, indirect requests, slang), it can suppress a real incident reported in the same message as a cancellation or negation phrase, and it can flag an event that has already been resolved. Its behaviour on any wording not covered by the acceptance tests is unspecified.\n\nis_incident=false is a valid 200. It is never evidence that the situation is safe and must not discard, delay or down-rank the original message. The caller owns message delivery, persistence and the decision to create an incident; this operation never does either. Input must be Content-Type application/json.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AnalyzeRequest"
+              },
+              "examples": {
+                "synthetic": {
+                  "value": {
+                    "message": {
+                      "id": "00000000-0000-0000-0000-000000000005",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "sender_id": "00000000-0000-0000-0000-000000000003",
+                      "channel_id": "00000000-0000-0000-0000-000000000006",
+                      "recipient_id": null,
+                      "body": "SIMULARE: persoan\u0103 solicit\u0103 ajutor \u00een zona A.",
+                      "priority": "urgent",
+                      "created_at": "2026-12-09T12:00:00Z",
+                      "expires_at": "2026-12-09T12:15:00Z",
+                      "delivery_state": "queued"
+                    }
+                  }
+                }
               }
             }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory analysis.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ai-analysis"
+                },
+                "examples": {
+                  "synthetic": {
+                    "value": {
+                      "id": "00000000-0000-0000-0000-000000000007",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "source_message_id": "00000000-0000-0000-0000-000000000005",
+                      "is_incident": true,
+                      "category": "medical",
+                      "priority_suggestion": "urgent",
+                      "reported_location": "zona A",
+                      "recommended_department": "medical",
+                      "missing_fields": [],
+                      "explanation": "Exemplu sintetic de propunere; nu este rezultatul unui model executat.",
+                      "confidence": null,
+                      "requires_human_review": true,
+                      "model_version": "fixture-only",
+                      "created_at": "2026-12-09T12:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         }
       }
@@ -87,66 +137,1415 @@
     "/dispatch": {
       "post": {
         "operationId": "suggestDispatch",
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Dispatch"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not authorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid payload",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Version or idempotency conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
+        "summary": "Rank eligible responders for one incident",
+        "description": "Policy status: the eligibility policy shipped with the service is PROVISIONAL. Only the category 'medical' has requirements (a staff role of medical_responder AND the qualification first_aid). For every other category the service returns 200 with an empty candidates list and a POLICY_UNDEFINED exclusion for every submitted staff member. That is a valid answer, not a transport failure: callers must not retry it, and must not substitute a more permissive ranking for it. Differences between this provisional policy and the approved integrated policy are listed in docs/contracts/ai-integration.md and are not changed by this document.\n\nEligibility requires: incident not resolved or cancelled, staff in the same event as the incident, status 'available', and the required role and qualification. The service does not check status freshness; the caller submits only current availability. Location never makes a person eligible or ineligible; it only orders eligible candidates. Availability-status freshness and location freshness are distinct: the caller owns status freshness and active-assignment checks and submits only people who are currently eligible; the service judges only the age and quality of positions, and only for ordering.\n\nThe response cannot describe staff the caller excluded before submitting; the caller keeps its own exclusion record. Nothing is assigned or stored by this operation.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DispatchRequest"
+              },
+              "examples": {
+                "synthetic": {
+                  "value": {
+                    "incident": {
+                      "id": "00000000-0000-0000-0000-000000000004",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "category": "medical",
+                      "priority": "urgent",
+                      "description": "SIMULARE: persoan\u0103 solicit\u0103 ajutor \u00een zona A.",
+                      "location": {
+                        "zone_id": "00000000-0000-0000-0000-000000000002",
+                        "coordinates": null,
+                        "observed_at": "2026-12-09T12:00:00Z",
+                        "accuracy_m": null,
+                        "source": "manual"
+                      },
+                      "status": "reported",
+                      "reporter_id": "00000000-0000-0000-0000-000000000003",
+                      "assignee_id": null,
+                      "source_message_id": "00000000-0000-0000-0000-000000000005",
+                      "created_at": "2026-12-09T12:00:00Z",
+                      "updated_at": "2026-12-09T12:00:00Z",
+                      "version": 1
+                    },
+                    "staff": [
+                      {
+                        "id": "00000000-0000-0000-0000-000000000003",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "display_name": "Demo responder (synthetic)",
+                        "roles": [
+                          "medical_responder"
+                        ],
+                        "qualifications": [
+                          "first_aid"
+                        ],
+                        "status": "available",
+                        "location": {
+                          "zone_id": "00000000-0000-0000-0000-000000000002",
+                          "coordinates": null,
+                          "observed_at": "2026-12-09T12:00:00Z",
+                          "accuracy_m": null,
+                          "source": "manual"
+                        },
+                        "version": 1
+                      }
+                    ]
+                  }
+                }
               }
             }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory ranking. An empty candidates list is valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Dispatch"
+                },
+                "examples": {
+                  "synthetic": {
+                    "value": {
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "incident_id": "00000000-0000-0000-0000-000000000004",
+                      "candidates": [
+                        {
+                          "staff_id": "00000000-0000-0000-0000-000000000003",
+                          "rank": 1,
+                          "reasons": [
+                            "Synthetic example: available and first_aid qualified."
+                          ]
+                        }
+                      ],
+                      "excluded": [],
+                      "requires_human_review": true,
+                      "generated_at": "2026-12-09T12:00:00Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/DispatchPayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
+          }
+        }
+      }
+    },
+    "/summary": {
+      "post": {
+        "operationId": "summarizeSituation",
+        "summary": "Summarize a snapshot of operational facts",
+        "description": "Deterministic, no side effects, nothing stored, no model. Reuses the operational briefing of the service: counts of incidents by status, category and priority, staff availability, crowd observations, supplied predictions and unconfirmed duplicate suggestions, plus review prompts and a plain-text briefing in English or Romanian.\n\nThe caller owns the snapshot: the service does not fetch, infer or complete anything, creates no incident, assignment or closure, and every review prompt is for a human to review. A section the caller did not supply is unavailable, not empty. A snapshot must contain only records of its event, no timestamp later than as_of and no contradictory duplicate incident; contradictory optional records are reported as diagnostics. as_of must not be later than the service clock plus 60 seconds. Absence of a review prompt is not a safety assurance. Output for equivalent input is identical. Collections are bounded: 1000 incidents, 1000 staff, 1000 crowd rows, 1000 predictions, 500 suggestions; the body byte limit applies first when smaller.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SummaryRequest"
+              },
+              "examples": {
+                "summary": {
+                  "value": {
+                    "snapshot_id": "snapshot-0001",
+                    "event_id": "00000000-0000-0000-0000-000000000001",
+                    "as_of": "2026-12-09T12:00:00Z",
+                    "language": "en",
+                    "incidents": [
+                      {
+                        "id": "00000000-0000-0000-0000-000000000064",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "medical",
+                        "priority": "critical",
+                        "status": "in_progress",
+                        "assignee_id": "00000000-0000-0000-0000-00000000000a",
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-000000000065",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "medical",
+                        "priority": "urgent",
+                        "status": "reported",
+                        "assignee_id": null,
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-000000000066",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "security",
+                        "priority": "normal",
+                        "status": "resolved",
+                        "assignee_id": null,
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      }
+                    ],
+                    "staff": [
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000a",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "busy"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000b",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "available"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000c",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "off_duty"
+                      }
+                    ],
+                    "crowd": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "observed_at": "2026-12-09T11:59:30Z",
+                        "people_count": 950,
+                        "capacity": 900,
+                        "source": "staff_observation"
+                      },
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000015",
+                        "observed_at": "2026-12-09T11:30:00Z",
+                        "people_count": 100,
+                        "capacity": 400,
+                        "source": "synthetic"
+                      }
+                    ],
+                    "predictions": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "kind": "risk",
+                        "method": "trend",
+                        "observed_at": "2026-12-09T11:59:30Z",
+                        "issued_at": "2026-12-09T11:59:45Z",
+                        "target_at": "2026-12-09T12:04:30Z",
+                        "horizon_minutes": 5,
+                        "state": "ELEVATED_ATTENTION",
+                        "simulation": false
+                      }
+                    ],
+                    "suggestions": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "report_id": "report-7",
+                        "candidate_id": "incident-3",
+                        "outcome": "POSSIBLE_DUPLICATE"
+                      }
+                    ]
+                  }
+                },
+                "summary_ro": {
+                  "value": {
+                    "snapshot_id": "snapshot-0001",
+                    "event_id": "00000000-0000-0000-0000-000000000001",
+                    "as_of": "2026-12-09T12:00:00Z",
+                    "language": "ro",
+                    "incidents": [
+                      {
+                        "id": "00000000-0000-0000-0000-000000000064",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "medical",
+                        "priority": "critical",
+                        "status": "in_progress",
+                        "assignee_id": "00000000-0000-0000-0000-00000000000a",
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-000000000065",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "medical",
+                        "priority": "urgent",
+                        "status": "reported",
+                        "assignee_id": null,
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-000000000066",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "category": "security",
+                        "priority": "normal",
+                        "status": "resolved",
+                        "assignee_id": null,
+                        "created_at": "2026-12-09T11:40:00Z",
+                        "updated_at": "2026-12-09T11:50:00Z"
+                      }
+                    ],
+                    "staff": [
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000a",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "busy"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000b",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "available"
+                      },
+                      {
+                        "id": "00000000-0000-0000-0000-00000000000c",
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "status": "off_duty"
+                      }
+                    ],
+                    "crowd": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "observed_at": "2026-12-09T11:59:30Z",
+                        "people_count": 950,
+                        "capacity": 900,
+                        "source": "staff_observation"
+                      },
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000015",
+                        "observed_at": "2026-12-09T11:30:00Z",
+                        "people_count": 100,
+                        "capacity": 400,
+                        "source": "synthetic"
+                      }
+                    ],
+                    "predictions": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "kind": "risk",
+                        "method": "trend",
+                        "observed_at": "2026-12-09T11:59:30Z",
+                        "issued_at": "2026-12-09T11:59:45Z",
+                        "target_at": "2026-12-09T12:04:30Z",
+                        "horizon_minutes": 5,
+                        "state": "ELEVATED_ATTENTION",
+                        "simulation": false
+                      }
+                    ],
+                    "suggestions": [
+                      {
+                        "event_id": "00000000-0000-0000-0000-000000000001",
+                        "report_id": "report-7",
+                        "candidate_id": "incident-3",
+                        "outcome": "POSSIBLE_DUPLICATE"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SituationSummary"
+                },
+                "examples": {
+                  "summary": {
+                    "value": {
+                      "snapshot_id": "snapshot-0001",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "as_of": "2026-12-09T12:00:00Z",
+                      "language": "en",
+                      "summary_version": "summary-1",
+                      "requires_human_review": true,
+                      "provenance": {
+                        "basis": "supplied_snapshot",
+                        "derivation": "deterministic",
+                        "advisory": true,
+                        "note": "Computed only from the records supplied in this request. Nothing was fetched or inferred. An absent signal is not a safety assurance."
+                      },
+                      "observed": {
+                        "incidents": {
+                          "total_incidents": 3,
+                          "active_incidents": 2,
+                          "by_status": {
+                            "reported": 1,
+                            "reviewed": 0,
+                            "assigned": 0,
+                            "acknowledged": 0,
+                            "in_progress": 1,
+                            "escalated": 0,
+                            "resolved": 1,
+                            "cancelled": 0
+                          },
+                          "by_category": {
+                            "medical": 2,
+                            "security": 1,
+                            "fire_safety": 0,
+                            "crowd": 0,
+                            "infrastructure": 0,
+                            "logistics": 0,
+                            "other": 0
+                          },
+                          "by_priority": {
+                            "critical": 1,
+                            "urgent": 1,
+                            "normal": 1,
+                            "low": 0
+                          },
+                          "active_by_priority": {
+                            "critical": 1,
+                            "urgent": 1,
+                            "normal": 0,
+                            "low": 0
+                          },
+                          "records_with_assignee": 1,
+                          "records_without_assignee": 2,
+                          "active_assigned": 1,
+                          "active_unassigned": 1
+                        },
+                        "staff_by_status": {
+                          "available": 1,
+                          "busy": 1,
+                          "offline_unknown": 0,
+                          "off_duty": 1
+                        },
+                        "crowd": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "observed_at": "2026-12-09T11:59:30Z",
+                            "people_count": 950,
+                            "capacity": 900,
+                            "source": "staff_observation",
+                            "count_basis": "observed",
+                            "quality": "known",
+                            "age_seconds": 30.0,
+                            "over_capacity": true
+                          },
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000015",
+                            "observed_at": "2026-12-09T11:30:00Z",
+                            "people_count": 100,
+                            "capacity": 400,
+                            "source": "synthetic",
+                            "count_basis": "synthetic",
+                            "quality": "stale",
+                            "age_seconds": 1800.0,
+                            "over_capacity": false
+                          }
+                        ]
+                      },
+                      "experimental": {
+                        "label": "experimental",
+                        "predictions": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "kind": "risk",
+                            "method": "trend",
+                            "observed_at": "2026-12-09T11:59:30Z",
+                            "issued_at": "2026-12-09T11:59:45Z",
+                            "target_at": "2026-12-09T12:04:30Z",
+                            "horizon_minutes": 5,
+                            "state": "ELEVATED_ATTENTION",
+                            "quality": "known",
+                            "simulation": false
+                          }
+                        ],
+                        "counts": {
+                          "signal_horizons": 1,
+                          "signal_zones": 1,
+                          "stale": 0,
+                          "unknown": 0,
+                          "superseded": 0
+                        }
+                      },
+                      "derived": {
+                        "review_items": [
+                          {
+                            "kind": "critical_incident",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000064"
+                            ],
+                            "unassigned": false
+                          },
+                          {
+                            "kind": "unassigned_urgent",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000065"
+                            ],
+                            "unassigned": true
+                          },
+                          {
+                            "kind": "observed_over_capacity",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000014",
+                              "2026-12-09T11:59:30Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "crowd_data_gap",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000015",
+                              "2026-12-09T11:30:00Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "experimental_prediction",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000014",
+                              "risk",
+                              "trend",
+                              "2026-12-09T11:59:45Z",
+                              "2026-12-09T12:04:30Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "unconfirmed_suggestion",
+                            "evidence_ids": [
+                              "report-7",
+                              "incident-3"
+                            ],
+                            "unassigned": null
+                          }
+                        ],
+                        "omitted_review_items": 0,
+                        "crowd_counts": {
+                          "zones": 2,
+                          "observed_over_capacity": 1,
+                          "synthetic_over_capacity": 0,
+                          "stale": 1,
+                          "unknown": 0,
+                          "descriptive_only": 0,
+                          "historical_observed_over_capacity": 0,
+                          "historical_synthetic_over_capacity": 0
+                        },
+                        "unconfirmed_suggestions": {
+                          "POSSIBLE_DUPLICATE": 1,
+                          "POSSIBLE_UPDATE": 0
+                        },
+                        "briefing": "Operational briefing at 2026-12-09T12:00:00+00:00\nIncident records 3, active 2 (1 critical, 1 urgent). Active assignments recorded for 1, with 1 unassigned.\nStaff available 1 of 3.\nCrowd across 2 supplied zones: 1 observed over capacity, 0 synthetic over capacity, 1 stale, 0 unknown. Current conditions are unknown for stale observations.\nExperimental predictions: 1 signals across 1 zones, 0 stale, 0 unknown, 0 superseded. Absence of a signal gives no safety assurance.\nUnconfirmed suggestions for review: 1 duplicates, 0 possible updates.\nOriginal reports: unavailable.\nReview items shown 6, with 0 omitted.\nReview active critical incidents 00000000-0000-0000-0000-000000000064.\nUnassigned urgent incidents for review (1) \u2014 00000000-0000-0000-0000-000000000065.\nCurrent observed over capacity (1) \u2014 \"00000000-0000-0000-0000-000000000014\" (950/900, 30 s old)."
+                      },
+                      "sections": {
+                        "staff": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "reported_messages": {
+                          "state": "unavailable",
+                          "diagnostics": []
+                        },
+                        "crowd": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "predictions": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "suggestions": {
+                          "state": "complete",
+                          "diagnostics": []
+                        }
+                      },
+                      "unavailable_sections": [
+                        "reported_messages"
+                      ]
+                    }
+                  },
+                  "summary_ro": {
+                    "value": {
+                      "snapshot_id": "snapshot-0001",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "as_of": "2026-12-09T12:00:00Z",
+                      "language": "ro",
+                      "summary_version": "summary-1",
+                      "requires_human_review": true,
+                      "provenance": {
+                        "basis": "supplied_snapshot",
+                        "derivation": "deterministic",
+                        "advisory": true,
+                        "note": "Computed only from the records supplied in this request. Nothing was fetched or inferred. An absent signal is not a safety assurance."
+                      },
+                      "observed": {
+                        "incidents": {
+                          "total_incidents": 3,
+                          "active_incidents": 2,
+                          "by_status": {
+                            "reported": 1,
+                            "reviewed": 0,
+                            "assigned": 0,
+                            "acknowledged": 0,
+                            "in_progress": 1,
+                            "escalated": 0,
+                            "resolved": 1,
+                            "cancelled": 0
+                          },
+                          "by_category": {
+                            "medical": 2,
+                            "security": 1,
+                            "fire_safety": 0,
+                            "crowd": 0,
+                            "infrastructure": 0,
+                            "logistics": 0,
+                            "other": 0
+                          },
+                          "by_priority": {
+                            "critical": 1,
+                            "urgent": 1,
+                            "normal": 1,
+                            "low": 0
+                          },
+                          "active_by_priority": {
+                            "critical": 1,
+                            "urgent": 1,
+                            "normal": 0,
+                            "low": 0
+                          },
+                          "records_with_assignee": 1,
+                          "records_without_assignee": 2,
+                          "active_assigned": 1,
+                          "active_unassigned": 1
+                        },
+                        "staff_by_status": {
+                          "available": 1,
+                          "busy": 1,
+                          "offline_unknown": 0,
+                          "off_duty": 1
+                        },
+                        "crowd": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "observed_at": "2026-12-09T11:59:30Z",
+                            "people_count": 950,
+                            "capacity": 900,
+                            "source": "staff_observation",
+                            "count_basis": "observed",
+                            "quality": "known",
+                            "age_seconds": 30.0,
+                            "over_capacity": true
+                          },
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000015",
+                            "observed_at": "2026-12-09T11:30:00Z",
+                            "people_count": 100,
+                            "capacity": 400,
+                            "source": "synthetic",
+                            "count_basis": "synthetic",
+                            "quality": "stale",
+                            "age_seconds": 1800.0,
+                            "over_capacity": false
+                          }
+                        ]
+                      },
+                      "experimental": {
+                        "label": "experimental",
+                        "predictions": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "kind": "risk",
+                            "method": "trend",
+                            "observed_at": "2026-12-09T11:59:30Z",
+                            "issued_at": "2026-12-09T11:59:45Z",
+                            "target_at": "2026-12-09T12:04:30Z",
+                            "horizon_minutes": 5,
+                            "state": "ELEVATED_ATTENTION",
+                            "quality": "known",
+                            "simulation": false
+                          }
+                        ],
+                        "counts": {
+                          "signal_horizons": 1,
+                          "signal_zones": 1,
+                          "stale": 0,
+                          "unknown": 0,
+                          "superseded": 0
+                        }
+                      },
+                      "derived": {
+                        "review_items": [
+                          {
+                            "kind": "critical_incident",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000064"
+                            ],
+                            "unassigned": false
+                          },
+                          {
+                            "kind": "unassigned_urgent",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000065"
+                            ],
+                            "unassigned": true
+                          },
+                          {
+                            "kind": "observed_over_capacity",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000014",
+                              "2026-12-09T11:59:30Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "crowd_data_gap",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000015",
+                              "2026-12-09T11:30:00Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "experimental_prediction",
+                            "evidence_ids": [
+                              "00000000-0000-0000-0000-000000000014",
+                              "risk",
+                              "trend",
+                              "2026-12-09T11:59:45Z",
+                              "2026-12-09T12:04:30Z"
+                            ],
+                            "unassigned": null
+                          },
+                          {
+                            "kind": "unconfirmed_suggestion",
+                            "evidence_ids": [
+                              "report-7",
+                              "incident-3"
+                            ],
+                            "unassigned": null
+                          }
+                        ],
+                        "omitted_review_items": 0,
+                        "crowd_counts": {
+                          "zones": 2,
+                          "observed_over_capacity": 1,
+                          "synthetic_over_capacity": 0,
+                          "stale": 1,
+                          "unknown": 0,
+                          "descriptive_only": 0,
+                          "historical_observed_over_capacity": 0,
+                          "historical_synthetic_over_capacity": 0
+                        },
+                        "unconfirmed_suggestions": {
+                          "POSSIBLE_DUPLICATE": 1,
+                          "POSSIBLE_UPDATE": 0
+                        },
+                        "briefing": "Rezumat opera\u021bional la 2026-12-09T12:00:00+00:00\n3 fi\u0219e de incident, 2 active (1 critice, 1 urgente). Dintre cele active, 1 au alocare \u00eenregistrat\u0103 \u0219i 1 sunt nealocate.\nPersonal disponibil 1 din 3.\nAglomera\u021bie \u00een 2 zone primite: 1 peste capacitate din observa\u021bii, 0 peste capacitate \u00een simulare, 1 cu date vechi, 0 cu date necunoscute. Condi\u021biile curente sunt necunoscute pentru observa\u021biile vechi.\nPrognoze experimentale: 1 semnale \u00een 1 zone, 0 vechi, 0 necunoscute, 0 \u00eenlocuite. Absen\u021ba unui semnal nu confirm\u0103 siguran\u021ba.\nSugestii neconfirmate de verificat: 1 duplicate, 0 actualiz\u0103ri posibile.\nMesaje originale: indisponibil.\nElemente afi\u0219ate pentru verificare 6. Elemente omise 0.\nVerifica\u021bi incidentele critice active 00000000-0000-0000-0000-000000000064.\nIncidente urgente nealocate de verificat (1) \u2014 00000000-0000-0000-0000-000000000065.\nDep\u0103\u0219iri curente observate (1) \u2014 \"00000000-0000-0000-0000-000000000014\" (950/900, vechime 30 s)."
+                      },
+                      "sections": {
+                        "staff": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "reported_messages": {
+                          "state": "unavailable",
+                          "diagnostics": []
+                        },
+                        "crowd": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "predictions": {
+                          "state": "complete",
+                          "diagnostics": []
+                        },
+                        "suggestions": {
+                          "state": "complete",
+                          "diagnostics": []
+                        }
+                      },
+                      "unavailable_sections": [
+                        "reported_messages"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
+          }
+        }
+      }
+    },
+    "/simulate": {
+      "post": {
+        "operationId": "simulateScenario",
+        "summary": "Run a hypothetical scenario on a copy of a snapshot",
+        "description": "Deterministic what-if on an immutable copy of the supplied baseline. Supported actions: occupancy_surge (percent of the zone's current occupancy, rounded half up, applied in order), set_staff_availability and introduce_incident. Everything it returns is hypothetical and labelled provenance=simulation; it changes no incident, assignment, availability or occupancy record, takes no operational action, and is neither a forecast nor a safety statement.\n\nThe caller supplies the baseline and resolves any role-based staff selection into staff ids; the service never selects, authorizes or looks up staff. A baseline of kind 'imported' is a caller-built copy of real records identified by snapshot_id; 'fictional' data claims no source. A scenario with an action the baseline cannot support (unknown zone or staff id, unknown occupancy, a duplicate incident id, a clock moving backwards) is rejected as a whole with status 'rejected', the failing index and no final state; this is a valid 200. Bounds: at most 50 actions, 200 zones, 1000 incidents, 1000 staff; at must not be later than the service clock plus 60 seconds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulateRequest"
+              },
+              "examples": {
+                "simulate": {
+                  "value": {
+                    "simulation_id": "simulation-0001",
+                    "snapshot_id": "snapshot-0001",
+                    "event_id": "00000000-0000-0000-0000-000000000001",
+                    "baseline_kind": "fictional",
+                    "at": "2026-12-09T12:00:00Z",
+                    "zones": [
+                      {
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "capacity_people": 900,
+                        "occupancy_people": 700,
+                        "occupancy_at": "2026-12-09T12:00:00Z"
+                      },
+                      {
+                        "zone_id": "00000000-0000-0000-0000-000000000015",
+                        "capacity_people": 400,
+                        "occupancy_people": null,
+                        "occupancy_at": null
+                      }
+                    ],
+                    "incidents": [
+                      {
+                        "incident_id": "incident-1",
+                        "introduced_at": "2026-12-09T12:00:00Z",
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "category": "medical",
+                        "priority": "urgent",
+                        "status": "reported"
+                      }
+                    ],
+                    "staff": [
+                      {
+                        "staff_id": "00000000-0000-0000-0000-00000000000a",
+                        "status": "available"
+                      },
+                      {
+                        "staff_id": "00000000-0000-0000-0000-00000000000b",
+                        "status": "available"
+                      },
+                      {
+                        "staff_id": "00000000-0000-0000-0000-00000000000c",
+                        "status": "busy"
+                      }
+                    ],
+                    "scenario": {
+                      "scenario_id": "scenario-surge-and-loss",
+                      "actions": [
+                        {
+                          "type": "occupancy_surge",
+                          "at": "2026-12-09T12:00:00Z",
+                          "zone_id": "00000000-0000-0000-0000-000000000014",
+                          "percent": 30
+                        },
+                        {
+                          "type": "set_staff_availability",
+                          "at": "2026-12-09T12:00:00Z",
+                          "staff_id": "00000000-0000-0000-0000-00000000000a",
+                          "status": "offline_unknown"
+                        },
+                        {
+                          "type": "introduce_incident",
+                          "at": "2026-12-09T12:00:00Z",
+                          "incident_id": "hypothetical-1",
+                          "category": "crowd",
+                          "priority": "urgent",
+                          "zone_id": "00000000-0000-0000-0000-000000000014"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationOutcome"
+                },
+                "examples": {
+                  "simulate": {
+                    "value": {
+                      "simulation_id": "simulation-0001",
+                      "snapshot_id": "snapshot-0001",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "scenario_id": "scenario-surge-and-loss",
+                      "provenance": "simulation",
+                      "hypothetical": true,
+                      "requires_human_review": true,
+                      "baseline_kind": "fictional",
+                      "status": "applied",
+                      "rejected": null,
+                      "baseline_revision": "b36e1fce74e05d9fb3777d6d10bb5c60f99a7199f81a090d9ac7f1b9d7650abe",
+                      "final_revision": "6d4194be196acc8cd1c9094f1eb752dd941635e8cb0959d371fa31ccbbc121ba",
+                      "started_at": "2026-12-09T12:00:00Z",
+                      "ended_at": "2026-12-09T12:00:00Z",
+                      "applied": [
+                        {
+                          "index": 0,
+                          "type": "occupancy_surge",
+                          "at": "2026-12-09T12:00:00Z",
+                          "subject_id": "00000000-0000-0000-0000-000000000014",
+                          "before": {
+                            "occupancy_people": 700
+                          },
+                          "after": {
+                            "occupancy_people": 910
+                          }
+                        },
+                        {
+                          "index": 1,
+                          "type": "set_staff_availability",
+                          "at": "2026-12-09T12:00:00Z",
+                          "subject_id": "00000000-0000-0000-0000-00000000000a",
+                          "before": {
+                            "status": "available"
+                          },
+                          "after": {
+                            "status": "offline_unknown"
+                          }
+                        },
+                        {
+                          "index": 2,
+                          "type": "introduce_incident",
+                          "at": "2026-12-09T12:00:00Z",
+                          "subject_id": "hypothetical-1",
+                          "before": null,
+                          "after": {
+                            "category": "crowd",
+                            "priority": "urgent",
+                            "status": "reported",
+                            "zone_id": "00000000-0000-0000-0000-000000000014"
+                          }
+                        }
+                      ],
+                      "baseline": {
+                        "at": "2026-12-09T12:00:00Z",
+                        "zones": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "capacity_people": 900,
+                            "occupancy_people": 700,
+                            "occupancy_at": "2026-12-09T12:00:00Z",
+                            "occupancy_basis": "baseline",
+                            "utilisation": 0.7777777777777778,
+                            "origin": "baseline"
+                          },
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000015",
+                            "capacity_people": 400,
+                            "occupancy_people": null,
+                            "occupancy_at": null,
+                            "occupancy_basis": "baseline",
+                            "utilisation": null,
+                            "origin": "baseline"
+                          }
+                        ],
+                        "incidents": [
+                          {
+                            "incident_id": "incident-1",
+                            "introduced_at": "2026-12-09T12:00:00Z",
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "category": "medical",
+                            "priority": "urgent",
+                            "status": "reported",
+                            "origin": "baseline"
+                          }
+                        ],
+                        "staff": [
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000a",
+                            "status": "available",
+                            "origin": "baseline"
+                          },
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000b",
+                            "status": "available",
+                            "origin": "baseline"
+                          },
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000c",
+                            "status": "busy",
+                            "origin": "baseline"
+                          }
+                        ],
+                        "staff_by_status": {
+                          "available": 2,
+                          "busy": 1,
+                          "offline_unknown": 0,
+                          "off_duty": 0,
+                          "unspecified": 0
+                        },
+                        "open_incidents": 1
+                      },
+                      "final": {
+                        "at": "2026-12-09T12:00:00Z",
+                        "zones": [
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "capacity_people": 900,
+                            "occupancy_people": 910,
+                            "occupancy_at": "2026-12-09T12:00:00Z",
+                            "occupancy_basis": "scenario",
+                            "utilisation": 1.011111111111111,
+                            "origin": "scenario"
+                          },
+                          {
+                            "zone_id": "00000000-0000-0000-0000-000000000015",
+                            "capacity_people": 400,
+                            "occupancy_people": null,
+                            "occupancy_at": null,
+                            "occupancy_basis": "baseline",
+                            "utilisation": null,
+                            "origin": "baseline"
+                          }
+                        ],
+                        "incidents": [
+                          {
+                            "incident_id": "incident-1",
+                            "introduced_at": "2026-12-09T12:00:00Z",
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "category": "medical",
+                            "priority": "urgent",
+                            "status": "reported",
+                            "origin": "baseline"
+                          },
+                          {
+                            "incident_id": "hypothetical-1",
+                            "introduced_at": "2026-12-09T12:00:00Z",
+                            "zone_id": "00000000-0000-0000-0000-000000000014",
+                            "category": "crowd",
+                            "priority": "urgent",
+                            "status": "reported",
+                            "origin": "scenario"
+                          }
+                        ],
+                        "staff": [
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000a",
+                            "status": "offline_unknown",
+                            "origin": "scenario"
+                          },
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000b",
+                            "status": "available",
+                            "origin": "baseline"
+                          },
+                          {
+                            "staff_id": "00000000-0000-0000-0000-00000000000c",
+                            "status": "busy",
+                            "origin": "baseline"
+                          }
+                        ],
+                        "staff_by_status": {
+                          "available": 1,
+                          "busy": 1,
+                          "offline_unknown": 1,
+                          "off_duty": 0,
+                          "unspecified": 0
+                        },
+                        "open_incidents": 2
+                      },
+                      "note": "A hypothetical result computed on a copy of the supplied snapshot. It changes no incident, assignment, availability or occupancy record and is not a forecast or a safety statement."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
+          }
+        }
+      }
+    },
+    "/crowd": {
+      "post": {
+        "operationId": "assessCrowd",
+        "summary": "Assess supplied crowd observations",
+        "description": "Deterministic arithmetic, a linear-trend forecast and an experimental risk signal for each supplied zone, computed only from the supplied observations. No trained model is loaded: the forecast is the recent linear trend or, without a usable trend, the last count held constant. Forecasts and risk states are experimental advisory signals, not measurements; levels use demonstration settings, not a crowd-safety standard; an absent signal is not a safety assurance. Nothing is invented: a zone without observations is 'none' and unknown, and a count older than five minutes is stale and not extrapolated. The result is labelled real_time=false: it is as current as the observations the caller supplied, and observations with source 'synthetic' are marked as simulation.\n\nNo dispatch, incident or escalation is created or implied. Bounds: at most 100 zones, 64 observations per zone and 2000 in total; observations later than as_of are refused; as_of must not be later than the service clock plus 60 seconds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CrowdRequest"
+              },
+              "examples": {
+                "crowd": {
+                  "value": {
+                    "snapshot_id": "snapshot-0001",
+                    "event_id": "00000000-0000-0000-0000-000000000001",
+                    "as_of": "2026-12-09T12:00:00Z",
+                    "zones": [
+                      {
+                        "zone_id": "00000000-0000-0000-0000-000000000014",
+                        "observations": [
+                          {
+                            "observed_at": "2026-12-09T11:45:00Z",
+                            "people_count": 600,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:46:00Z",
+                            "people_count": 610,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:47:00Z",
+                            "people_count": 620,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:48:00Z",
+                            "people_count": 630,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:49:00Z",
+                            "people_count": 640,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:50:00Z",
+                            "people_count": 650,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:51:00Z",
+                            "people_count": 660,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:52:00Z",
+                            "people_count": 670,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:53:00Z",
+                            "people_count": 680,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:54:00Z",
+                            "people_count": 690,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:55:00Z",
+                            "people_count": 700,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:56:00Z",
+                            "people_count": 710,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:57:00Z",
+                            "people_count": 720,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:58:00Z",
+                            "people_count": 730,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T11:59:00Z",
+                            "people_count": 740,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          },
+                          {
+                            "observed_at": "2026-12-09T12:00:00Z",
+                            "people_count": 750,
+                            "capacity": 900,
+                            "source": "synthetic"
+                          }
+                        ]
+                      },
+                      {
+                        "zone_id": "00000000-0000-0000-0000-000000000015",
+                        "observations": []
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Advisory result.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrowdAssessment"
+                },
+                "examples": {
+                  "crowd": {
+                    "value": {
+                      "snapshot_id": "snapshot-0001",
+                      "event_id": "00000000-0000-0000-0000-000000000001",
+                      "as_of": "2026-12-09T12:00:00Z",
+                      "requires_human_review": true,
+                      "provenance": "supplied_observations",
+                      "real_time": false,
+                      "zones": [
+                        {
+                          "zone_id": "00000000-0000-0000-0000-000000000014",
+                          "simulation": true,
+                          "observation": {
+                            "state": "observed",
+                            "observed_at": "2026-12-09T12:00:00Z",
+                            "people_count": 750,
+                            "capacity": 900,
+                            "source": "synthetic",
+                            "count_basis": "synthetic",
+                            "age_seconds": 0.0
+                          },
+                          "derived": {
+                            "occupancy_ratio": 0.8333333333333334,
+                            "level": "high",
+                            "trend": "increasing",
+                            "trend_people_per_min": 10.0,
+                            "over_capacity_by": 0
+                          },
+                          "forecast": {
+                            "label": "experimental",
+                            "quality": "known",
+                            "method": "linear_trend",
+                            "model_version": "forecast-baseline-1",
+                            "note": "Recent linear trend; advisory only.",
+                            "items": [
+                              {
+                                "event_id": "00000000-0000-0000-0000-000000000001",
+                                "zone_id": "00000000-0000-0000-0000-000000000014",
+                                "observed_at": "2026-12-09T12:00:00Z",
+                                "target_at": "2026-12-09T12:05:00Z",
+                                "horizon_minutes": 5,
+                                "estimated_count": 800,
+                                "capacity": 900,
+                                "uncertainty": null,
+                                "source": "synthetic",
+                                "quality": "known",
+                                "model_version": "forecast-baseline-1",
+                                "simulation": true
+                              },
+                              {
+                                "event_id": "00000000-0000-0000-0000-000000000001",
+                                "zone_id": "00000000-0000-0000-0000-000000000014",
+                                "observed_at": "2026-12-09T12:00:00Z",
+                                "target_at": "2026-12-09T12:10:00Z",
+                                "horizon_minutes": 10,
+                                "estimated_count": 850,
+                                "capacity": 900,
+                                "uncertainty": null,
+                                "source": "synthetic",
+                                "quality": "known",
+                                "model_version": "forecast-baseline-1",
+                                "simulation": true
+                              },
+                              {
+                                "event_id": "00000000-0000-0000-0000-000000000001",
+                                "zone_id": "00000000-0000-0000-0000-000000000014",
+                                "observed_at": "2026-12-09T12:00:00Z",
+                                "target_at": "2026-12-09T12:15:00Z",
+                                "horizon_minutes": 15,
+                                "estimated_count": 900,
+                                "capacity": 900,
+                                "uncertainty": null,
+                                "source": "synthetic",
+                                "quality": "known",
+                                "model_version": "forecast-baseline-1",
+                                "simulation": true
+                              }
+                            ]
+                          },
+                          "risk": {
+                            "label": "experimental",
+                            "policy": "trend",
+                            "state": "NO_SIGNAL",
+                            "horizon_states": [
+                              {
+                                "horizon_minutes": 5,
+                                "state": "NO_SIGNAL"
+                              },
+                              {
+                                "horizon_minutes": 10,
+                                "state": "NO_SIGNAL"
+                              },
+                              {
+                                "horizon_minutes": 15,
+                                "state": "NO_SIGNAL"
+                              }
+                            ],
+                            "reasons": [
+                              "Active policy: trend.",
+                              "Latest count 750, source synthetic, observed at 2026-12-09T12:00:00+00:00 (0 s old).",
+                              "Linear Regression unavailable for this history. Recent linear trend; advisory only.",
+                              "Experimental advisory signal. Local hazards can occur below declared capacity.",
+                              "+5 min from observation, target 2026-12-09T12:05:00+00:00 (300 s remaining at evaluation): NO_SIGNAL.",
+                              "Additional evidence (not used by policy): Linear Regression unavailable.",
+                              "Policy evidence: Linear Trend does not exceed capacity.",
+                              "Additional evidence (not used by policy): The empirical upper bound unavailable.",
+                              "+10 min from observation, target 2026-12-09T12:10:00+00:00 (600 s remaining at evaluation): NO_SIGNAL.",
+                              "Additional evidence (not used by policy): Linear Regression unavailable.",
+                              "Policy evidence: Linear Trend does not exceed capacity.",
+                              "Additional evidence (not used by policy): The empirical upper bound unavailable.",
+                              "+15 min from observation, target 2026-12-09T12:15:00+00:00 (900 s remaining at evaluation): NO_SIGNAL.",
+                              "Additional evidence (not used by policy): Linear Regression unavailable.",
+                              "Policy evidence: Linear Trend does not exceed capacity.",
+                              "Additional evidence (not used by policy): The empirical upper bound unavailable."
+                            ]
+                          }
+                        },
+                        {
+                          "zone_id": "00000000-0000-0000-0000-000000000015",
+                          "simulation": false,
+                          "observation": {
+                            "state": "none",
+                            "observed_at": null,
+                            "people_count": null,
+                            "capacity": null,
+                            "source": null,
+                            "count_basis": null,
+                            "age_seconds": null
+                          },
+                          "derived": {
+                            "occupancy_ratio": null,
+                            "level": "unknown",
+                            "trend": "unknown",
+                            "trend_people_per_min": null,
+                            "over_capacity_by": null
+                          },
+                          "forecast": {
+                            "label": "experimental",
+                            "quality": "unknown",
+                            "method": null,
+                            "model_version": null,
+                            "note": "No observation at or before the forecast time.",
+                            "items": []
+                          },
+                          "risk": {
+                            "label": "experimental",
+                            "policy": "trend",
+                            "state": "UNKNOWN",
+                            "horizon_states": [],
+                            "reasons": [
+                              "Active policy: trend.",
+                              "No observation at or before evaluation time.",
+                              "Experimental advisory signal. Local hazards can occur below declared capacity."
+                            ]
+                          }
+                        }
+                      ],
+                      "note": "Computed only from the observations supplied in this request. A forecast or risk state is an experimental advisory signal, not a measurement, and an absent signal is not a safety assurance."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenEvent"
+          },
+          "408": {
+            "$ref": "#/components/responses/BodyTimeout"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceBusy"
           }
         }
       }
@@ -156,7 +1555,8 @@
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
-        "scheme": "bearer"
+        "scheme": "bearer",
+        "description": "Static service-to-service bearer token configured on the AI service (SENTRA_AI_TOKEN). The scheme name is case-insensitive; the token is compared in constant time. Separate from Supabase user credentials and from gateway credentials. Required on every operation except GET /health."
       }
     },
     "schemas": {
@@ -524,7 +1924,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Deterministic for identical (event, message, model version, priority, body); created_at is the service clock and differs between calls."
           },
           "event_id": {
             "type": "string",
@@ -535,7 +1936,8 @@
             "format": "uuid"
           },
           "is_incident": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "False means only that this engine found no active incident wording. It is not evidence that the situation is safe, and the engine can miss real incidents. It must never suppress delivery of the original message or human attention to it."
           },
           "category": {
             "anyOf": [
@@ -553,7 +1955,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Null when no category matched, when several categories matched, or when the text does not state the kind of incident. A category is never guessed."
           },
           "priority_suggestion": {
             "anyOf": [
@@ -568,7 +1971,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The schema permits null. The current engine (rules-0.3) always returns a value; consumers must still accept null. A suggestion only: it never overrides reporter priority downwards."
           },
           "reported_location": {
             "type": [
@@ -580,18 +1984,21 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Null when category is null."
           },
           "missing_fields": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
-            }
+            },
+            "description": "May contain 'category' and 'location'; populated only when is_incident is true."
           },
           "explanation": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "Space-separated coded notes (for example RULE_MATCH, NO_RULE_MATCH, CONTEXT, REPORTER_PRIORITY, PRIORITY_RAISED, CATEGORY_UNDETERMINED, CATEGORY_CONFLICT, RULES_ONLY). Free text after the code is for people; consumers must not parse it for decisions."
           },
           "confidence": {
             "type": [
@@ -599,7 +2006,8 @@
               "null"
             ],
             "minimum": 0,
-            "maximum": 1
+            "maximum": 1,
+            "description": "The schema permits a number. The current engine (rules-0.3) always returns null; it does not produce probabilities."
           },
           "requires_human_review": {
             "const": true
@@ -747,7 +2155,8 @@
                   "items": {
                     "type": "string",
                     "minLength": 1
-                  }
+                  },
+                  "description": "Human-readable reasons, each starting with a stable code: ELIGIBLE, GEOMETRIC_DISTANCE_ORDER, UNSCORED_ORDER, PROVISIONAL_POLICY."
                 }
               },
               "required": [
@@ -755,7 +2164,8 @@
                 "rank",
                 "reasons"
               ]
-            }
+            },
+            "description": "Eligible staff, ranked 1..n without gaps. Empty is a valid result (no eligible staff, empty staff list, closed incident, or a category without an approved policy) and is not an error."
           },
           "excluded": {
             "type": "array",
@@ -772,14 +2182,16 @@
                   "items": {
                     "type": "string",
                     "minLength": 1
-                  }
+                  },
+                  "description": "Human-readable reasons, each starting with a stable code: INCIDENT_CLOSED, EVENT_MISMATCH, NOT_AVAILABLE, POLICY_UNDEFINED, ROLE_MISSING, QUALIFICATION_MISSING."
                 }
               },
               "required": [
                 "staff_id",
                 "reasons"
               ]
-            }
+            },
+            "description": "One entry per submitted staff member that is not a candidate. Staff the caller did not submit, or removed before submitting, are not represented."
           },
           "requires_human_review": {
             "const": true
@@ -797,7 +2209,8 @@
           "excluded",
           "requires_human_review",
           "generated_at"
-        ]
+        ],
+        "description": "Advisory ranking. generated_at has one-second resolution. Eligibility is decided from role, qualification, availability status, event and incident state; location only orders eligible candidates: when the incident position or any eligible candidate's position is unusable (missing coordinates, unknown source, future timestamp, older than 300 s for staff or 900 s for the incident, missing accuracy, accuracy above 50 m), every eligible candidate is returned in identifier order with an UNSCORED_ORDER reason instead of a distance rank. An unusable or unknown position never produces a numeric distance; a distance appears only in a GEOMETRIC_DISTANCE_ORDER reason."
       },
       "Error": {
         "type": "object",
@@ -815,7 +2228,8 @@
         "required": [
           "code",
           "message"
-        ]
+        ],
+        "description": "Application error envelope. 'code' is a stable machine-readable string; 'message' is human-readable, English, and never contains submitted values. Codes emitted by the service: invalid_request, unauthorized, forbidden_event, body_timeout, body_too_large, too_many_responders, service_busy, internal_error, not_found, method_not_allowed, http_error. Clients must tolerate unknown codes and classify by HTTP status first. 409 is not used by this service."
       },
       "IncidentCreate": {
         "type": "object",
@@ -1203,7 +2617,8 @@
               "created_at",
               "updated_at",
               "version"
-            ]
+            ],
+            "description": "Only the incident's event_id is checked against the event allowlist; staff entries from another event are returned as EVENT_MISMATCH exclusions."
           },
           "staff": {
             "type": "array",
@@ -1278,14 +2693,2499 @@
                 "location",
                 "version"
               ]
-            }
+            },
+            "description": "Candidate responders supplied by the caller; the service never reads staff from any other source. Identifiers must be unique (compared case-insensitively), which JSON Schema uniqueItems cannot express; a duplicate is a 400 invalid_request. The maximum count is a deployment limit (default 128), not a schema constraint; exceeding it is 413 too_many_responders. The caller is authoritative for availability: it submits only people whose current availability, assignments and exclusions it has already verified. The service does not check how old a status is and has no field for staff the caller excluded before submission."
           }
         },
         "required": [
           "incident",
           "staff"
         ]
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Liveness and identity probe. 'mode' is 'rules' unless a trained classifier was explicitly activated, which the approved configuration does not do.",
+        "properties": {
+          "status": {
+            "const": "ok"
+          },
+          "mode": {
+            "enum": [
+              "rules",
+              "ml"
+            ]
+          },
+          "model_version": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "mode",
+          "model_version"
+        ]
+      },
+      "AppliedChange": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "subject_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "type",
+          "at",
+          "subject_id",
+          "before",
+          "after"
+        ],
+        "type": "object"
+      },
+      "CrowdAssessment": {
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "requires_human_review": {
+            "const": true,
+            "default": true,
+            "type": "boolean"
+          },
+          "provenance": {
+            "const": "supplied_observations",
+            "default": "supplied_observations",
+            "type": "string"
+          },
+          "real_time": {
+            "const": false,
+            "default": false,
+            "type": "boolean"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/CrowdZoneOut"
+            },
+            "type": "array"
+          },
+          "note": {
+            "default": "Computed only from the observations supplied in this request. A forecast or risk state is an experimental advisory signal, not a measurement, and an absent signal is not a safety assurance.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "event_id",
+          "as_of",
+          "requires_human_review",
+          "provenance",
+          "real_time",
+          "zones",
+          "note"
+        ],
+        "type": "object",
+        "description": "Observation, derived arithmetic, an experimental forecast and an experimental risk signal for each supplied zone, computed only from the supplied observations. Forecast items follow shared/contracts/crowd.schema.json."
+      },
+      "CrowdDerived": {
+        "additionalProperties": false,
+        "description": "Arithmetic on the latest supplied count. The levels are demonstration settings, not a crowd-safety standard.",
+        "properties": {
+          "occupancy_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "level": {
+            "enum": [
+              "low",
+              "moderate",
+              "high",
+              "over_capacity",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "trend": {
+            "enum": [
+              "increasing",
+              "stable",
+              "decreasing",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "trend_people_per_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "over_capacity_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "occupancy_ratio",
+          "level",
+          "trend",
+          "trend_people_per_min",
+          "over_capacity_by"
+        ],
+        "type": "object"
+      },
+      "CrowdFact": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "people_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "enum": [
+              "synthetic",
+              "staff_observation",
+              "access_counter",
+              "authorized_sensor"
+            ],
+            "type": "string"
+          },
+          "count_basis": {
+            "enum": [
+              "synthetic",
+              "observed"
+            ],
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "known",
+              "stale",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "age_seconds": {
+            "type": "number"
+          },
+          "over_capacity": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "zone_id",
+          "observed_at",
+          "people_count",
+          "capacity",
+          "source",
+          "count_basis",
+          "quality",
+          "age_seconds",
+          "over_capacity"
+        ],
+        "type": "object"
+      },
+      "CrowdForecastOut": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "const": "experimental",
+            "default": "experimental",
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "known",
+              "stale",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "quality",
+          "method",
+          "model_version",
+          "note",
+          "items"
+        ],
+        "type": "object"
+      },
+      "CrowdObservationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "people_count": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "capacity": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "area_m2": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "source": {
+            "enum": [
+              "synthetic",
+              "staff_observation",
+              "access_counter",
+              "authorized_sensor"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "observed_at",
+          "people_count",
+          "capacity",
+          "source"
+        ],
+        "type": "object"
+      },
+      "CrowdRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/CrowdZoneIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "event_id",
+          "as_of",
+          "zones"
+        ],
+        "type": "object",
+        "description": "Timestamped crowd observations for explicit zones, at most 64 per zone and 2000 in total. The service never invents an observation: a zone without observations is reported as unknown."
+      },
+      "CrowdRiskOut": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "const": "experimental",
+            "default": "experimental",
+            "type": "string"
+          },
+          "policy": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "PREDICTED_EXCEEDANCE",
+              "ELEVATED_ATTENTION",
+              "NO_SIGNAL",
+              "UNKNOWN",
+              "OBSERVED_OVER_CAPACITY"
+            ],
+            "type": "string"
+          },
+          "horizon_states": {
+            "items": {
+              "$ref": "#/components/schemas/HorizonState"
+            },
+            "type": "array"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "policy",
+          "state",
+          "horizon_states",
+          "reasons"
+        ],
+        "type": "object"
+      },
+      "CrowdZoneIn": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "observations": {
+            "items": {
+              "$ref": "#/components/schemas/CrowdObservationIn"
+            },
+            "maxItems": 64,
+            "type": "array"
+          }
+        },
+        "required": [
+          "zone_id",
+          "observations"
+        ],
+        "type": "object"
+      },
+      "CrowdZoneOut": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "simulation": {
+            "type": "boolean"
+          },
+          "observation": {
+            "$ref": "#/components/schemas/LatestObservation"
+          },
+          "derived": {
+            "$ref": "#/components/schemas/CrowdDerived"
+          },
+          "forecast": {
+            "$ref": "#/components/schemas/CrowdForecastOut"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/CrowdRiskOut"
+          }
+        },
+        "required": [
+          "zone_id",
+          "simulation",
+          "observation",
+          "derived",
+          "forecast",
+          "risk"
+        ],
+        "type": "object"
+      },
+      "Diagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "identifiers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "identifiers",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "ForecastItem": {
+        "additionalProperties": false,
+        "description": "Shaped like shared/contracts/crowd.schema.json.",
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zone_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "target_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "horizon_minutes": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer"
+          },
+          "estimated_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "uncertainty": {
+            "default": null,
+            "type": "null"
+          },
+          "source": {
+            "enum": [
+              "synthetic",
+              "staff_observation",
+              "access_counter",
+              "authorized_sensor"
+            ],
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "known",
+              "stale",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "model_version": {
+            "type": "string"
+          },
+          "simulation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event_id",
+          "zone_id",
+          "observed_at",
+          "target_at",
+          "horizon_minutes",
+          "estimated_count",
+          "capacity",
+          "uncertainty",
+          "source",
+          "quality",
+          "model_version",
+          "simulation"
+        ],
+        "type": "object"
+      },
+      "HorizonState": {
+        "additionalProperties": false,
+        "properties": {
+          "horizon_minutes": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "horizon_minutes",
+          "state"
+        ],
+        "type": "object"
+      },
+      "IntroduceIncident": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "introduce_incident",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "incident_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "medical",
+              "security",
+              "fire_safety",
+              "crowd",
+              "infrastructure",
+              "logistics",
+              "other"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "urgent",
+              "normal",
+              "low"
+            ],
+            "type": "string"
+          },
+          "zone_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "type",
+          "at",
+          "incident_id",
+          "category",
+          "priority"
+        ],
+        "type": "object"
+      },
+      "LatestObservation": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "observed",
+              "stale",
+              "none"
+            ],
+            "type": "string"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "Z$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "people_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "synthetic",
+                  "staff_observation",
+                  "access_counter",
+                  "authorized_sensor"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count_basis": {
+            "anyOf": [
+              {
+                "enum": [
+                  "synthetic",
+                  "observed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "observed_at",
+          "people_count",
+          "capacity",
+          "source",
+          "count_basis",
+          "age_seconds"
+        ],
+        "type": "object"
+      },
+      "OccupancySurge": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "occupancy_surge",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zone_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "percent": {
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "at",
+          "zone_id",
+          "percent"
+        ],
+        "type": "object"
+      },
+      "PredictionFact": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "forecast",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "target_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "horizon_minutes": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string"
+          },
+          "quality": {
+            "enum": [
+              "known",
+              "stale",
+              "unknown",
+              "superseded"
+            ],
+            "type": "string"
+          },
+          "simulation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "zone_id",
+          "kind",
+          "method",
+          "observed_at",
+          "issued_at",
+          "target_at",
+          "horizon_minutes",
+          "state",
+          "quality",
+          "simulation"
+        ],
+        "type": "object"
+      },
+      "Provenance": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "const": "supplied_snapshot",
+            "default": "supplied_snapshot",
+            "type": "string"
+          },
+          "derivation": {
+            "const": "deterministic",
+            "default": "deterministic",
+            "type": "string"
+          },
+          "advisory": {
+            "const": true,
+            "default": true,
+            "type": "boolean"
+          },
+          "note": {
+            "default": "Computed only from the records supplied in this request. Nothing was fetched or inferred. An absent signal is not a safety assurance.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "basis",
+          "derivation",
+          "advisory",
+          "note"
+        ],
+        "type": "object"
+      },
+      "Rejection": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer"
+          },
+          "type": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "type",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ReviewItem": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unassigned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "evidence_ids",
+          "unassigned"
+        ],
+        "type": "object"
+      },
+      "Section": {
+        "additionalProperties": false,
+        "properties": {
+          "state": {
+            "enum": [
+              "complete",
+              "partial",
+              "conflicting",
+              "unavailable"
+            ],
+            "type": "string"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "diagnostics"
+        ],
+        "type": "object"
+      },
+      "SetStaffAvailability": {
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "const": "set_staff_availability",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "staff_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "busy",
+              "offline_unknown",
+              "off_duty"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "at",
+          "staff_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SimIncidentIn": {
+        "additionalProperties": false,
+        "properties": {
+          "incident_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "introduced_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zone_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "medical",
+                  "security",
+                  "fire_safety",
+                  "crowd",
+                  "infrastructure",
+                  "logistics",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "critical",
+                  "urgent",
+                  "normal",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "reported",
+                  "reviewed",
+                  "assigned",
+                  "acknowledged",
+                  "in_progress",
+                  "escalated",
+                  "resolved",
+                  "cancelled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "incident_id",
+          "introduced_at",
+          "zone_id",
+          "category",
+          "priority",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SimIncidentOut": {
+        "additionalProperties": false,
+        "properties": {
+          "incident_id": {
+            "type": "string"
+          },
+          "introduced_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zone_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "enum": [
+              "baseline",
+              "scenario"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "incident_id",
+          "introduced_at",
+          "zone_id",
+          "category",
+          "priority",
+          "status",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "SimScenario": {
+        "additionalProperties": false,
+        "properties": {
+          "scenario_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "actions": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "introduce_incident": "#/components/schemas/IntroduceIncident",
+                  "occupancy_surge": "#/components/schemas/OccupancySurge",
+                  "set_staff_availability": "#/components/schemas/SetStaffAvailability"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/OccupancySurge"
+                },
+                {
+                  "$ref": "#/components/schemas/SetStaffAvailability"
+                },
+                {
+                  "$ref": "#/components/schemas/IntroduceIncident"
+                }
+              ]
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenario_id",
+          "actions"
+        ],
+        "type": "object"
+      },
+      "SimStaffIn": {
+        "additionalProperties": false,
+        "properties": {
+          "staff_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "available",
+                  "busy",
+                  "offline_unknown",
+                  "off_duty"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "staff_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SimStaffOut": {
+        "additionalProperties": false,
+        "properties": {
+          "staff_id": {
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "enum": [
+              "baseline",
+              "scenario"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "staff_id",
+          "status",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "SimState": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/SimZoneOut"
+            },
+            "type": "array"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/SimIncidentOut"
+            },
+            "type": "array"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/SimStaffOut"
+            },
+            "type": "array"
+          },
+          "staff_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          },
+          "open_incidents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "zones",
+          "incidents",
+          "staff",
+          "staff_by_status",
+          "open_incidents"
+        ],
+        "type": "object"
+      },
+      "SimZoneIn": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "capacity_people": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occupancy_people": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occupancy_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "Z$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "zone_id",
+          "capacity_people",
+          "occupancy_people",
+          "occupancy_at"
+        ],
+        "type": "object"
+      },
+      "SimZoneOut": {
+        "additionalProperties": false,
+        "properties": {
+          "zone_id": {
+            "type": "string"
+          },
+          "capacity_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occupancy_people": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occupancy_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "pattern": "Z$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occupancy_basis": {
+            "enum": [
+              "baseline",
+              "scenario"
+            ],
+            "type": "string"
+          },
+          "utilisation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "enum": [
+              "baseline",
+              "scenario"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone_id",
+          "capacity_people",
+          "occupancy_people",
+          "occupancy_at",
+          "occupancy_basis",
+          "utilisation",
+          "origin"
+        ],
+        "type": "object"
+      },
+      "SimulateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "simulation_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "baseline_kind": {
+            "enum": [
+              "fictional",
+              "imported"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/SimZoneIn"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/SimIncidentIn"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/SimStaffIn"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/SimScenario"
+          }
+        },
+        "required": [
+          "simulation_id",
+          "snapshot_id",
+          "event_id",
+          "baseline_kind",
+          "at",
+          "zones",
+          "incidents",
+          "staff",
+          "scenario"
+        ],
+        "type": "object",
+        "description": "A baseline snapshot (built by the caller) and one scenario of at most 50 actions. Staff are identified by id: the caller resolves any role-based selection into authorized staff ids before calling."
+      },
+      "SimulationOutcome": {
+        "additionalProperties": false,
+        "properties": {
+          "simulation_id": {
+            "type": "string"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "scenario_id": {
+            "type": "string"
+          },
+          "provenance": {
+            "const": "simulation",
+            "default": "simulation",
+            "type": "string"
+          },
+          "hypothetical": {
+            "const": true,
+            "default": true,
+            "type": "boolean"
+          },
+          "requires_human_review": {
+            "const": true,
+            "default": true,
+            "type": "boolean"
+          },
+          "baseline_kind": {
+            "enum": [
+              "fictional",
+              "imported"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "applied",
+              "rejected"
+            ],
+            "type": "string"
+          },
+          "rejected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rejection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "baseline_revision": {
+            "type": "string"
+          },
+          "final_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "applied": {
+            "items": {
+              "$ref": "#/components/schemas/AppliedChange"
+            },
+            "type": "array"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/SimState"
+          },
+          "final": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SimState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "default": "A hypothetical result computed on a copy of the supplied snapshot. It changes no incident, assignment, availability or occupancy record and is not a forecast or a safety statement.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "simulation_id",
+          "snapshot_id",
+          "event_id",
+          "scenario_id",
+          "provenance",
+          "hypothetical",
+          "requires_human_review",
+          "baseline_kind",
+          "status",
+          "rejected",
+          "baseline_revision",
+          "final_revision",
+          "started_at",
+          "ended_at",
+          "applied",
+          "baseline",
+          "final",
+          "note"
+        ],
+        "type": "object",
+        "description": "A hypothetical result on a copy of the baseline. Origins mark what the scenario changed. A rejected scenario has no final state and no partial result."
+      },
+      "SituationSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "language": {
+            "enum": [
+              "en",
+              "ro"
+            ],
+            "type": "string"
+          },
+          "summary_version": {
+            "type": "string"
+          },
+          "requires_human_review": {
+            "const": true,
+            "type": "boolean"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/SummaryObserved"
+          },
+          "experimental": {
+            "$ref": "#/components/schemas/SummaryExperimental"
+          },
+          "derived": {
+            "$ref": "#/components/schemas/SummaryDerived"
+          },
+          "sections": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "type": "object"
+          },
+          "unavailable_sections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "event_id",
+          "as_of",
+          "language",
+          "summary_version",
+          "requires_human_review",
+          "provenance",
+          "observed",
+          "experimental",
+          "derived",
+          "sections",
+          "unavailable_sections"
+        ],
+        "type": "object",
+        "description": "Counts and review prompts computed deterministically from the supplied snapshot. 'observed' are counts of supplied records, 'experimental' are the supplied prediction records, 'derived' are computed from them (including review prompts, which are not instructions), 'unavailable_sections' names what was not supplied."
+      },
+      "SummaryCrowd": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zone_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "people_count": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "maximum": 9007199254740991,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "enum": [
+              "synthetic",
+              "staff_observation",
+              "access_counter",
+              "authorized_sensor"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "zone_id",
+          "observed_at",
+          "people_count",
+          "capacity",
+          "source"
+        ],
+        "type": "object"
+      },
+      "SummaryDerived": {
+        "additionalProperties": false,
+        "description": "Computed from the observed facts. Review prompts are not instructions.",
+        "properties": {
+          "review_items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "type": "array"
+          },
+          "omitted_review_items": {
+            "type": "integer"
+          },
+          "crowd_counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unconfirmed_suggestions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "briefing": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_items",
+          "omitted_review_items",
+          "crowd_counts",
+          "unconfirmed_suggestions",
+          "briefing"
+        ],
+        "type": "object"
+      },
+      "SummaryExperimental": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "const": "experimental",
+            "default": "experimental",
+            "type": "string"
+          },
+          "predictions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PredictionFact"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "predictions",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "SummaryIncident": {
+        "additionalProperties": false,
+        "description": "The structured facts of one incident record. No description, no message text.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "category": {
+            "enum": [
+              "medical",
+              "security",
+              "fire_safety",
+              "crowd",
+              "infrastructure",
+              "logistics",
+              "other"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "critical",
+              "urgent",
+              "normal",
+              "low"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "reported",
+              "reviewed",
+              "assigned",
+              "acknowledged",
+              "in_progress",
+              "escalated",
+              "resolved",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "assignee_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "category",
+          "priority",
+          "status",
+          "assignee_id",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SummaryObserved": {
+        "additionalProperties": false,
+        "description": "Counted from the supplied records. Unavailable sections are None, never zero.",
+        "properties": {
+          "incidents": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                }
+              ]
+            },
+            "type": "object"
+          },
+          "staff_by_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crowd": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CrowdFact"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "incidents",
+          "staff_by_status",
+          "crowd"
+        ],
+        "type": "object"
+      },
+      "SummaryPrediction": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "zone_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "forecast",
+              "risk"
+            ],
+            "type": "string"
+          },
+          "method": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "target_at": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "horizon_minutes": {
+            "enum": [
+              5,
+              10,
+              15
+            ],
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "PREDICTED_EXCEEDANCE",
+              "ELEVATED_ATTENTION",
+              "NO_SIGNAL",
+              "UNKNOWN"
+            ],
+            "type": "string"
+          },
+          "simulation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "event_id",
+          "zone_id",
+          "kind",
+          "method",
+          "observed_at",
+          "issued_at",
+          "target_at",
+          "horizon_minutes",
+          "state",
+          "simulation"
+        ],
+        "type": "object"
+      },
+      "SummaryRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "snapshot_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date-time",
+            "pattern": "Z$",
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "enum": [
+              "en",
+              "ro"
+            ],
+            "type": "string"
+          },
+          "incidents": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryIncident"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "staff": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SummaryStaff"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "crowd": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SummaryCrowd"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "predictions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SummaryPrediction"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "suggestions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SummarySuggestion"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "snapshot_id",
+          "event_id",
+          "as_of",
+          "incidents"
+        ],
+        "type": "object",
+        "description": "A snapshot of structured operational facts, built by the caller. It carries identifiers, categories, priorities, statuses, counts and timestamps only: no message text, no incident description, no names, roles or positions. Optional sections that are absent are reported as unavailable, never as zero."
+      },
+      "SummaryStaff": {
+        "additionalProperties": false,
+        "description": "Availability only: no name, no role, no position.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "busy",
+              "offline_unknown",
+              "off_duty"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "event_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "SummarySuggestion": {
+        "additionalProperties": false,
+        "properties": {
+          "event_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "report_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "candidate_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "POSSIBLE_DUPLICATE",
+              "POSSIBLE_UPDATE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "report_id",
+          "candidate_id",
+          "outcome"
+        ],
+        "type": "object"
       }
+    },
+    "responses": {
+      "InvalidRequest": {
+        "description": "Invalid request. Covers malformed JSON, a missing or non-JSON Content-Type, unknown or missing fields, values outside the schema, duplicate staff identifiers, and an invalid, repeated or mismatching Content-Length. The message lists at most five problems as field paths without submitted values. A body that is invalid takes precedence over the event allowlist.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "validation": {
+                "value": {
+                  "code": "invalid_request",
+                  "message": "body: Field required"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, malformed or wrong bearer token. Returned before the body is read and also when all concurrency slots are busy.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "unauthorized",
+                  "message": "A valid bearer token is required."
+                }
+              }
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Always 'Bearer'.",
+            "schema": {
+              "type": "string",
+              "const": "Bearer"
+            }
+          }
+        }
+      },
+      "ForbiddenEvent": {
+        "description": "The event is not in the configured event allowlist. Evaluated after body validation. Not returned when no allowlist is configured.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "forbidden_event",
+                  "message": "This service is not configured for the event."
+                }
+              }
+            }
+          }
+        }
+      },
+      "BodyTimeout": {
+        "description": "The whole request body was not received before the body-reception deadline (default 5 s). This is a transport-level condition on the request body; it is not an inference or processing timeout.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "body_timeout",
+                  "message": "The request body reception deadline expired."
+                }
+              }
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "The declared or received body exceeds the configured byte limit (default 131072).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "body_too_large",
+                  "message": "The request body byte limit was exceeded."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DispatchPayloadTooLarge": {
+        "description": "Either the body exceeds the configured byte limit (body_too_large) or staff has more entries than the configured responder limit (too_many_responders, default 128, evaluated after the event allowlist).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "body_too_large": {
+                "value": {
+                  "code": "body_too_large",
+                  "message": "The request body byte limit was exceeded."
+                }
+              },
+              "too_many_responders": {
+                "value": {
+                  "code": "too_many_responders",
+                  "message": "The dispatch responder limit was exceeded."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ServiceBusy": {
+        "description": "All concurrency slots are occupied (default 4). The request was rejected immediately and nothing was queued or processed; it is safe to retry later. Not a validation error and not a failed analysis.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "service_busy",
+                  "message": "The AI request capacity is occupied."
+                }
+              }
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected failure inside admitted work. The caller must use its manual workflow for this request. Only returned when no response had started.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "example": {
+                "value": {
+                  "code": "internal_error",
+                  "message": "Unexpected error; use the manual workflow."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-sentra-deployment-limits": {
+    "note": "Configurable deployment limits, enforced by the service; not JSON Schema constraints. Values outside the range make the service refuse to start. The advanced operations (version 0.3.0) apply the same limits and add fixed collection bounds stated in each operation.",
+    "max_body_bytes": {
+      "env": "SENTRA_AI_MAX_BODY_BYTES",
+      "default": 131072,
+      "minimum": 1024,
+      "maximum": 1048576,
+      "effect": "413 body_too_large for a declared or received body above the limit"
+    },
+    "max_responders": {
+      "env": "SENTRA_AI_MAX_RESPONDERS",
+      "default": 128,
+      "minimum": 1,
+      "maximum": 512,
+      "effect": "413 too_many_responders when /dispatch staff has more entries than the limit"
+    },
+    "max_in_flight": {
+      "env": "SENTRA_AI_MAX_IN_FLIGHT",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 16,
+      "effect": "POST requests admitted at once; further requests get an immediate 503 service_busy, there is no queue"
+    },
+    "body_timeout_seconds": {
+      "env": "SENTRA_AI_BODY_TIMEOUT_S",
+      "default": 5,
+      "minimum": 1,
+      "maximum": 30,
+      "effect": "408 body_timeout when the whole request body has not been received in time; not an inference deadline"
     }
   }
 }

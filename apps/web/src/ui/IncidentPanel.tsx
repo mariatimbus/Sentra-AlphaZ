@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertTriangle, ArrowLeft, BellRing, Check, ChevronRight, CircleHelp, ShieldAlert, Sparkles, UserCheck, WifiOff, X } from 'lucide-react'
 import { alertsOf, ESCALATE_AFTER_MS, isOpen, PRIORITY_RANK, rankCandidates, useStore, visibleIncidents, type Candidate } from '../store'
 import { zoneById } from '../data/venue'
 import { CATEGORY_LABEL, PRIORITY_COLOR, STATUS_LABEL } from '../theme'
-import type { Incident } from '../types'
+import { API, fetchAdvice, type Advice } from '../live'
+import type { Incident, Staff } from '../types'
 import { ago, hhmm } from './Chrome'
 import { useAuth } from '../auth/AuthGate'
 
@@ -70,10 +71,22 @@ export function Detail() {
   const inc = s.incidents.find((i) => i.id === s.selectedIncident)
   const [override, setOverride] = useState('')
   const [resolving, setResolving] = useState(false)
+  const [advice, setAdvice] = useState<Advice | 'loading' | 'unavailable' | null>(null)
+  const incId = inc?.id, incVersion = inc?.version, incOpen = inc ? isOpen(inc) : false
+  useEffect(() => {
+    if (!API || !incId || !incOpen) return setAdvice(null)
+    let stale = false
+    setAdvice('loading')
+    fetchAdvice(incId).then((a) => { if (!stale) setAdvice(a) }, () => { if (!stale) setAdvice('unavailable') })
+    return () => { stale = true }
+  }, [incId, incVersion, incOpen])
   if (!inc) return <section className="detail"><p className="empty">Select an incident on the map or in the queue.</p></section>
   const zone = zoneById(inc.location.zone_id)
   const ai = s.analyses.find((a) => a.source_message_id === inc.source_message_id)
-  const { candidates, excluded } = rankCandidates(inc, s.staff, s.now)
+  // live: only what the hub advised, with its source label; the local ranking is the simulation's stand-in and never passes for AI output
+  const local = API ? { candidates: [] as Candidate[], excluded: [] as { staff: Staff; reason: string }[] } : rankCandidates(inc, s.staff, s.now)
+  const adviceRows = typeof advice === 'object' && advice ? fromAdvice(advice, s.staff) : null
+  const { candidates, excluded } = adviceRows ?? local
   const assignee = s.staff.find((p) => p.id === inc.assignee_id)
   const open = isOpen(inc)
   return (
@@ -102,7 +115,7 @@ export function Detail() {
           {ai.missing_fields.length > 0 && <p className="ai-missing"><AlertTriangle size={13} />Missing: {ai.missing_fields.join(', ')}. Ask the reporter.</p>}
         </div>
       ) : (
-        <div className="ai ai--none"><h4><Sparkles size={14} />AI Commander</h4><p>No AI analysis for this incident. Manual triage only.</p></div>
+        <div className="ai ai--none"><h4><Sparkles size={14} />AI Commander</h4><p>No AI analysis available for this incident (not produced or the AI service is unavailable). Manual triage only.</p></div>
       )}
 
       {!guest && open && (
@@ -115,7 +128,12 @@ export function Detail() {
             </div>
           )}
           {s.network === 'hub_lost' && <p className="error" role="alert"><WifiOff size={14} />Hub offline: assignments can't be sent. Dispatch by radio, then record it here when the hub is back.</p>}
-          {assignee ? (
+          {API && <p className="ai-source" role="status">{
+            advice === 'loading' || advice === null ? 'Asking the hub for advice…'
+            : advice === 'unavailable' ? 'Advice unavailable. Assign manually below, or use radio.'
+            : advice.source === 'ai' ? 'Advice from the AI service · you confirm every assignment'
+            : `Fallback rules, not AI output (AI service ${advice.aiState.replace('_', ' ')}) · you confirm every assignment`}</p>}
+          {API && (advice === 'loading' || advice === 'unavailable' || advice === null) ? null : assignee ? (
             <details className="reassign"><summary>Add or change responder</summary><Candidates inc={inc} candidates={candidates} secondary /></details>
           ) : <Candidates inc={inc} candidates={candidates} />}
           {s.error && <p className="error" role="alert"><ShieldAlert size={14} />{s.error}<button className="icon-btn" onClick={() => d({ type: 'clear_error' })} aria-label="Dismiss error"><X size={14} /></button></p>}
@@ -167,10 +185,19 @@ function ResolveConfirm({ onConfirm, onCancel }: { onConfirm: (reason: string) =
   )
 }
 
+/** The hub's advice with the staff records the console holds; people the console does not know are left out of the list, not invented. */
+function fromAdvice(a: Advice, staff: Staff[]) {
+  const by = new Map(staff.map((p) => [p.id, p]))
+  return {
+    candidates: a.candidates.flatMap((c) => { const p = by.get(c.staff_id); return p ? [{ staff: p, distance: NaN, reasons: c.reasons }] : [] }),
+    excluded: a.excluded.flatMap((x) => { const p = by.get(x.staff_id); return p ? [{ staff: p, reason: x.reasons.join(' · ') }] : [] }),
+  }
+}
+
 function Candidates({ inc, candidates, secondary }: { inc: Incident; candidates: Candidate[]; secondary?: boolean }) {
   const { s, d } = useStore()
   const offline = s.network === 'hub_lost'
-  if (candidates.length === 0) return <p className="empty">No eligible responder with a live position. Use radio.</p>
+  if (candidates.length === 0) return <p className="empty">No eligible responder under the approved policy. Use radio or the manual override.</p>
   return (
     <ol className="cands">
       {candidates.slice(0, 3).map((c, idx) => {

@@ -1,0 +1,780 @@
+{
+  "description": "Who a same-policy fallback must treat as eligible, taken from the real service. Eligibility sets must match exactly; ordering may differ.",
+  "cases": [
+    {
+      "id": "P-01",
+      "title": "Stale, missing, inaccurate and future-dated positions change ordering only: all four stay eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T11:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": null,
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000c",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 12",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 500.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000d",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 13",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.0,
+              "longitude": 25.0
+            },
+            "observed_at": "2026-12-09T13:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [
+        "00000000-0000-0000-0000-00000000000a",
+        "00000000-0000-0000-0000-00000000000b",
+        "00000000-0000-0000-0000-00000000000c",
+        "00000000-0000-0000-0000-00000000000d"
+      ],
+      "expected_excluded_ids": [],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-02",
+      "title": "Mandatory qualification: role without first_aid is not eligible, whatever the priority",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "critical",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [
+        "00000000-0000-0000-0000-00000000000a"
+      ],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000b"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-03",
+      "title": "Mandatory role: first_aid without medical_responder is not eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "staff"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000c",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 12",
+          "roles": [
+            "security_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [
+        "00000000-0000-0000-0000-00000000000a"
+      ],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000b",
+        "00000000-0000-0000-0000-00000000000c"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-04",
+      "title": "Availability: only available people are eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "busy",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000c",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 12",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "off_duty",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000d",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 13",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "offline_unknown",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [
+        "00000000-0000-0000-0000-00000000000a"
+      ],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000b",
+        "00000000-0000-0000-0000-00000000000c",
+        "00000000-0000-0000-0000-00000000000d"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-05",
+      "title": "Another event's staff are never eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000063",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [
+        "00000000-0000-0000-0000-00000000000a"
+      ],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000b"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-06",
+      "title": "Closed incidents have nobody eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "cancelled",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000a",
+        "00000000-0000-0000-0000-00000000000b"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-07",
+      "title": "Security incident: unsupported, nobody eligible, no role-based ranking invented",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "security",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        },
+        {
+          "id": "00000000-0000-0000-0000-00000000000b",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 11",
+          "roles": [
+            "security_responder"
+          ],
+          "qualifications": [],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000a",
+        "00000000-0000-0000-0000-00000000000b"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-08",
+      "title": "Fire-safety incident: unsupported, nobody eligible",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "fire_safety",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [
+        {
+          "id": "00000000-0000-0000-0000-00000000000a",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "display_name": "Fictional responder 10",
+          "roles": [
+            "medical_responder"
+          ],
+          "qualifications": [
+            "first_aid"
+          ],
+          "status": "available",
+          "location": {
+            "zone_id": "00000000-0000-0000-0000-000000000014",
+            "coordinates": {
+              "latitude": 45.001,
+              "longitude": 25.001
+            },
+            "observed_at": "2026-12-09T12:00:00Z",
+            "accuracy_m": 10.0,
+            "source": "gps"
+          },
+          "version": 1
+        }
+      ],
+      "expected_eligible_ids": [],
+      "expected_excluded_ids": [
+        "00000000-0000-0000-0000-00000000000a"
+      ],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    },
+    {
+      "id": "P-09",
+      "title": "Empty roster",
+      "incident": {
+        "id": "00000000-0000-0000-0000-000000000005",
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "category": "medical",
+        "priority": "urgent",
+        "description": "Fictional medical report",
+        "location": {
+          "zone_id": "00000000-0000-0000-0000-000000000014",
+          "coordinates": {
+            "latitude": 45.0,
+            "longitude": 25.0
+          },
+          "observed_at": "2026-12-09T12:00:00Z",
+          "accuracy_m": 10.0,
+          "source": "gps"
+        },
+        "status": "reviewed",
+        "reporter_id": "00000000-0000-0000-0000-000000000003",
+        "assignee_id": null,
+        "source_message_id": null,
+        "created_at": "2026-12-09T12:00:00Z",
+        "updated_at": "2026-12-09T12:00:00Z",
+        "version": 1
+      },
+      "roster": [],
+      "expected_eligible_ids": [],
+      "expected_excluded_ids": [],
+      "ordering_rule": "unspecified: eligibility is the contract; distance order only when every position is usable"
+    }
+  ]
+}

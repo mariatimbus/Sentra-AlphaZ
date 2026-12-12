@@ -40,6 +40,13 @@ file class LocationPayload { public required LocationDto Location { get; init; }
 file class AckPayload { public required Guid MessageId { get; init; } }
 file class IncidentAckPayload { public required Guid IncidentId { get; init; } public required bool Accepted { get; init; } public string? Reason { get; init; } public required int ExpectedVersion { get; init; } }
 
+/// A gateway key is bound to the event(s) it may address (Gateway:KeyEvents:{keyId}, comma-separated UUIDs). An unbound key addresses nothing.
+public static class GatewayKeys
+{
+    public static bool MayAddress(IConfiguration cfg, string keyId, Guid eventId) =>
+        (cfg[$"Gateway:KeyEvents:{keyId}"] ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Any(x => Guid.TryParse(x, out var g) && g == eventId);
+}
+
 /// BLE gateway intake (M2-13): authenticate first, then expiry, then dedupe on (event_id, message_id), then process.
 public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue ai, IConfiguration cfg, TimeProvider clock)
 {
@@ -67,6 +74,7 @@ public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue 
         if (secret is null) return ("rejected", "unknown_key");
         var expected = Encoding.ASCII.GetBytes(Sign(e, Convert.FromBase64String(secret)));
         if (!CryptographicOperations.FixedTimeEquals(expected, Encoding.ASCII.GetBytes(e.AuthenticationTag))) return ("rejected", "bad_authentication_tag");
+        if (!GatewayKeys.MayAddress(cfg, e.KeyId, e.EventId)) return ("rejected", "key_not_bound_to_event");
         if (e.ProtocolVersion != ProtocolVersion) return ("rejected", "unsupported_protocol_version");
 
         var seen = await db.GatewaySeen.FindAsync(e.EventId, e.MessageId);

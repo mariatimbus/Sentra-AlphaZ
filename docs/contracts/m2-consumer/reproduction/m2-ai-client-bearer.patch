@@ -1,0 +1,29 @@
+diff --git a/backend/src/Sentra.Api/Program.cs b/backend/src/Sentra.Api/Program.cs
+index 4f3292b..d60cc4c 100644
+--- a/backend/src/Sentra.Api/Program.cs
++++ b/backend/src/Sentra.Api/Program.cs
+@@ -22,8 +22,10 @@ builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o =
+ builder.Services.AddHttpClient();
+ builder.Services.AddHttpClient<AiClient>(c =>
+ {
+-    c.BaseAddress = new Uri((builder.Configuration["Ai:BaseUrl"] ?? "http://localhost:8000").TrimEnd('/') + "/");
++    c.BaseAddress = new Uri((builder.Configuration["Ai:BaseUrl"] ?? "http://127.0.0.1:8010").TrimEnd('/') + "/");
+     c.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("Ai:TimeoutSeconds", 3.0));
++    // the AI service's own bearer (SENTRA_AI_TOKEN on its side): server-side only, never a Supabase or gateway credential
++    if (builder.Configuration["Ai:Token"] is { Length: > 0 } aiToken) c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", aiToken);
+ });
+ builder.Services.AddSingleton(TimeProvider.System);
+ builder.Services.AddScoped<Notifier>();
+diff --git a/backend/src/Sentra.Api/appsettings.json b/backend/src/Sentra.Api/appsettings.json
+index fc60b9d..dbd5283 100644
+--- a/backend/src/Sentra.Api/appsettings.json
++++ b/backend/src/Sentra.Api/appsettings.json
+@@ -2,7 +2,7 @@
+   "Urls": "http://0.0.0.0:5080",
+   "Logging": { "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning", "Microsoft.EntityFrameworkCore": "Warning" } },
+   "Supabase": { "Url": "" },
+-  "Ai": { "BaseUrl": "http://localhost:8000", "TimeoutSeconds": 3 },
++  "Ai": { "BaseUrl": "http://127.0.0.1:8010", "TimeoutSeconds": 3 },
+   "Escalation": { "Enabled": true, "TickSeconds": 5 },
+   "Cors": { "Origins": [ "http://localhost:5173", "http://localhost:5199" ] },
+   "Gateway": { "Keys": {} },
