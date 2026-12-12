@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import urllib.error
 
-from frames import HubForwarder, Reassembler
+from frames import downlink_frames, HubForwarder, Reassembler
 
 
 def frames(data: bytes, tid: int, size: int):
@@ -72,6 +72,20 @@ class ForwarderTest(unittest.TestCase):
         self.assertEqual(["m1"], [e["message_id"] for e in sent])
         self.assertFalse(os.path.exists(self.queue))
 
+
+
+
+class DownlinkFramesTest(unittest.TestCase):
+    def test_splits_envelopes_after_cursor_and_ends_with_done(self):
+        entries = [(1, b"old"), (2, b"abcdefg"), (3, b"xy")]
+        frames = downlink_frames(entries, after=1, chunk=3)
+        self.assertEqual(frames[0], (2).to_bytes(4, "big") + bytes([0, 3]) + b"abc")
+        self.assertEqual(frames[2], (2).to_bytes(4, "big") + bytes([2, 3]) + b"g")
+        self.assertEqual(frames[3], (3).to_bytes(4, "big") + bytes([0, 1]) + b"xy")
+        self.assertEqual(frames[-1], (3).to_bytes(4, "big") + bytes([0, 0]))
+
+    def test_nothing_new_is_just_done_with_same_cursor(self):
+        self.assertEqual(downlink_frames([(1, b"a")], after=5, chunk=10), [(5).to_bytes(4, "big") + bytes([0, 0])])
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,40 +1,33 @@
 #!/usr/bin/env python3
-"""SENTRA BLE gateway: phones <--BLE--> this device <--LAN--> hub.
+"""SENTRA BLE gateway: phone --BLE--> this device --LAN--> hub.
 
 Runs on a Raspberry Pi (BlueZ) or on a Windows/macOS laptop with Bluetooth, as a stand-in for the Pi.
 
   pip install -r requirements.txt
-  python3 ble_gateway.py --hub http://<hub-ip>:5080 --key-file gateway.key
+  python3 ble_gateway.py --hub http://<hub-ip>:5080
 
-Up: phones write signed envelopes, the gateway forwards them unchanged to the hub.
-Down: the gateway long-polls the hub outbox (assignments, incident updates, messages, signed by the hub)
-and broadcasts them over BLE; phones verify the hub signature themselves.
-Protocol: shared/protocols/ble-gateway.md and shared/protocols/gateway.md.
+Protocol: shared/protocols/ble-gateway.md. Envelopes arrive already signed by the phone; this script never changes them.
 """
 import argparse
 import asyncio
+import base64
 import json
 import logging
 import os
 import sys
+import threading
+import time
 
 from bless import BlessServer, GATTAttributePermissions, GATTCharacteristicProperties
 
-import base64
-
-from downlink import DownlinkBuffer, HubDownlink, downlink_record, pull_once, split
-from frames import HubForwarder, Reassembler, result
+from frames import DOWN_HEADER, HubForwarder, Outbox, Reassembler, downlink_frames, result
 
 SERVICE = "39530001-996d-4089-838b-bbf647d690c1"
 INBOX = "39530002-996d-4089-838b-bbf647d690c1"
 RESULT = "39530003-996d-4089-838b-bbf647d690c1"
-DOWNLINK = "39530004-996d-4089-838b-bbf647d690c1"
-SYNC = "39530005-996d-4089-838b-bbf647d690c1"
-HUB_KEY = "39530006-996d-4089-838b-bbf647d690c1"
-EVENT_ID = "00000000-0000-0000-0000-000000000001"
+DOWNLINK = "39530004-996d-4089-838b-bbf647d690c1"  # phone writes [after:u32][chunk:u16], gateway notifies frames
+HUB_KEY = "39530006-996d-4089-838b-bbf647d690c1"  # read: hub public key (PEM), so phones can verify downlink offline
 RETRY_S = 10
-FRAME_SIZE = 180          # safe below the MTU most phones negotiate; the phone reassembles by header
-FRAME_GAP_S = 0.02        # small gap so notifications are not dropped
 
 log = logging.getLogger("sentra-gw")
 
@@ -45,47 +38,10 @@ async def main(a):
     forwarder = HubForwarder(a.hub, a.name, os.path.join(here, "queue.jsonl"))
     reassembler = Reassembler()
     server = BlessServer(name=a.name, loop=loop)
-    buffer = DownlinkBuffer(os.path.join(here, "downlink.jsonl"))
-    hub = HubDownlink(a.hub, EVENT_ID, a.key_id, base64.b64decode(open(a.key_file).read().strip())) if a.key_file else None
-    down_tid = [0]
-    send_lock = asyncio.Lock()
 
     def notify(payload: bytes):
         server.get_characteristic(RESULT).value = bytearray(payload)
         server.update_value(SERVICE, RESULT)
-
-    async def broadcast(entries):
-        """Sends {"seq", "envelope"} records on `downlink`, framed; every subscribed phone receives them."""
-        async with send_lock:
-            for seq, env in entries:
-                down_tid[0] = (down_tid[0] + 1) & 0xFFFF
-                for frame in split(downlink_record(seq, env), down_tid[0], FRAME_SIZE):
-                    server.get_characteristic(DOWNLINK).value = bytearray(frame)
-                    server.update_value(SERVICE, DOWNLINK)
-                    await asyncio.sleep(FRAME_GAP_S)
-                log.info("down      %s seq=%s %s", env.get("type"), seq, env.get("message_id"))
-
-    async def pull_loop():
-        if hub is None:
-            log.warning("no --key-file: downlink disabled (phones will not receive assignments)")
-            return
-        while True:
-            try:
-                pem = await loop.run_in_executor(None, hub.hub_key_pem)
-                server.get_characteristic(HUB_KEY).value = bytearray(pem.encode())
-                break
-            except Exception as ex:
-                log.warning("hub key: %s, retrying", ex)
-                await asyncio.sleep(RETRY_S)
-        log.info("downlink from hub, cursor %d", buffer.cursor)
-        while True:
-            try:
-                fresh = await loop.run_in_executor(None, pull_once, hub, buffer, frozenset(forwarder.carried_up))
-                if fresh:
-                    await broadcast(fresh)
-            except Exception as ex:
-                log.warning("downlink: %s, retrying", ex)
-                await asyncio.sleep(RETRY_S)
 
     async def handle(envelope_bytes: bytes):
         try:
@@ -99,15 +55,36 @@ async def main(a):
         log.info("%-9s %s %s %s", outcome, envelope.get("type"), mid, reason or "")
         notify(result(mid, outcome, reason))
 
+    outbox = None
+    if a.key:
+        with open(a.key) as f:
+            outbox = Outbox(a.hub, base64.b64decode(f.read().strip()), a.key_id, a.event)
+
+    def notify_down(payload: bytes):
+        server.get_characteristic(DOWNLINK).value = bytearray(payload)
+        server.update_value(SERVICE, DOWNLINK)
+
+    down_lock = asyncio.Lock()  # one transfer at a time, or the phone gets interleaved frames
+    push_chunk = []  # smallest chunk any phone asked for; set once a phone listens, so new messages are pushed
+
+    async def send_down(after: int, chunk: int):
+        if outbox and after > outbox.cursor:
+            after = 0  # hub database was reset: the phone's cursor is from the old one
+        async with down_lock:
+            frames = downlink_frames(outbox.entries if outbox else [], after, chunk)
+            for frame in frames:
+                notify_down(frame)
+                await asyncio.sleep(0.03)  # BlueZ can merge notifications sent back to back
+        if len(frames) > 1:
+            log.info("downlink  %d frame(s) after seq %d", len(frames) - 1, after)
+
     def on_write(characteristic, value, **kwargs):
         uuid = str(characteristic.uuid).lower()
-        if uuid == SYNC:
-            # a phone asks for everything after the last seq it has (it was out of range, or just connected)
-            try:
-                after = int(json.loads(bytes(value).decode("utf-8")).get("after", 0))
-            except (ValueError, AttributeError, UnicodeDecodeError):
-                return
-            asyncio.run_coroutine_threadsafe(broadcast(buffer.after(after)), loop)
+        if uuid == DOWNLINK and len(value) >= 6:
+            after, chunk = int.from_bytes(value[0:4], "big"), int.from_bytes(value[4:6], "big")
+            chunk = max(1, chunk - DOWN_HEADER)
+            push_chunk[:] = [min(push_chunk + [chunk])]
+            asyncio.run_coroutine_threadsafe(send_down(after, chunk), loop)
             return
         if uuid != INBOX:
             return
@@ -133,15 +110,38 @@ async def main(a):
                                         GATTCharacteristicProperties.notify | GATTCharacteristicProperties.read,
                                         None, GATTAttributePermissions.readable)
     await server.add_new_characteristic(SERVICE, DOWNLINK,
-                                        GATTCharacteristicProperties.notify | GATTCharacteristicProperties.read,
-                                        None, GATTAttributePermissions.readable)
-    await server.add_new_characteristic(SERVICE, SYNC, GATTCharacteristicProperties.write, None,
-                                        GATTAttributePermissions.writeable)
+                                        GATTCharacteristicProperties.write | GATTCharacteristicProperties.notify,
+                                        None, GATTAttributePermissions.writeable | GATTAttributePermissions.readable)
     await server.add_new_characteristic(SERVICE, HUB_KEY, GATTCharacteristicProperties.read, None,
                                         GATTAttributePermissions.readable)
     await server.start()
-    log.info("advertising '%s' (service %s), hub %s", a.name, SERVICE, a.hub)
-    asyncio.ensure_future(pull_loop())
+    log.info("advertising '%s' (service %s), forwarding to %s", a.name, SERVICE, a.hub)
+
+    if outbox:
+        def poll_forever():
+            while not server.get_characteristic(HUB_KEY).value:
+                try:
+                    server.get_characteristic(HUB_KEY).value = bytearray(outbox.hub_key_pem().encode())
+                    log.info("hub key loaded for phones")
+                except Exception as ex:
+                    log.warning("hub key unavailable (%s), retrying", ex)
+                    time.sleep(3)
+            while True:
+                try:
+                    before = outbox.cursor
+                    new = outbox.poll_once()
+                    if new:
+                        log.info("downlink  %d new envelope(s) from the hub (seq %d)", len(new), outbox.cursor)
+                        if push_chunk:  # push right away to phones that keep a connection open
+                            asyncio.run_coroutine_threadsafe(send_down(before, push_chunk[0]), loop)
+                except Exception as ex:  # hub down or slow: keep trying
+                    if "timed out" in str(ex):
+                        continue  # long-poll ended with nothing new: ask again at once
+                    log.warning("downlink  hub unreachable (%s)", ex)
+                    time.sleep(3)
+        threading.Thread(target=poll_forever, daemon=True).start()
+    else:
+        log.info("downlink off: pass --key to deliver hub messages to phones")
 
     while True:  # store-and-forward: retry what the hub could not take
         await asyncio.sleep(RETRY_S)
@@ -154,8 +154,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--hub", default="http://localhost:5080", help="hub base URL")
     p.add_argument("--name", default="SENTRA-GW", help="BLE name and gateway_id sent to the hub")
-    p.add_argument("--key-file", help="base64 gateway key (the hub's Gateway:Keys:<key-id>); enables the downlink")
-    p.add_argument("--key-id", default="pi1", help="key id configured on the hub")
+    p.add_argument("--key", help="file with the gateway's base64 HMAC key; enables downlink (hub -> phones)")
+    p.add_argument("--key-id", default="pi1")
+    p.add_argument("--event", default="00000000-0000-0000-0000-000000000001", help="event id to relay")
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S", stream=sys.stdout)
     try:

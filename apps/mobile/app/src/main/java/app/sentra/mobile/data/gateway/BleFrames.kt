@@ -7,8 +7,9 @@ object BleGateway {
     val SERVICE: UUID = UUID.fromString("39530001-996d-4089-838b-bbf647d690c1")
     val INBOX: UUID = UUID.fromString("39530002-996d-4089-838b-bbf647d690c1")
     val RESULT: UUID = UUID.fromString("39530003-996d-4089-838b-bbf647d690c1")
+    /** Downlink: telefonul scrie [after:u32][chunk:u16], gateway-ul notifică [seq:u32][index:u8][count:u8][bucată]; count 0 = gata. */
     val DOWNLINK: UUID = UUID.fromString("39530004-996d-4089-838b-bbf647d690c1")
-    val SYNC: UUID = UUID.fromString("39530005-996d-4089-838b-bbf647d690c1")
+    /** Citire: cheia publică a hub-ului (PEM), ca telefonul să verifice downlink-ul și fără internet. */
     val HUB_KEY: UUID = UUID.fromString("39530006-996d-4089-838b-bbf647d690c1")
     val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     const val HEADER = 4

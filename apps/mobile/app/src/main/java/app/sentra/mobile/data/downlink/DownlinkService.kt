@@ -4,12 +4,9 @@ import android.bluetooth.BluetoothManager
 import android.content.Context
 import app.sentra.mobile.data.gateway.BleGateway
 import app.sentra.mobile.data.gateway.BleGatewayTransport
-import app.sentra.mobile.data.gateway.GattClient
 import app.sentra.mobile.data.gateway.GatewaySettings
 import app.sentra.mobile.data.gateway.HubKey
-import app.sentra.mobile.data.gateway.Reassembler
 import app.sentra.mobile.data.gateway.TransportMode
-import app.sentra.mobile.data.gateway.scanForGateway
 import app.sentra.mobile.data.model.DemoData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
@@ -67,6 +63,7 @@ class DownlinkRunner(
     private val hubKeys: HubKeyStore,
     private val processor: DownlinkProcessor,
     private val cursor: DownlinkProcessor.Cursor,
+    private val ble: BleGatewayTransport,
     private val onResult: (DownlinkResult) -> Unit,
 ) {
     private val _status = MutableStateFlow("Downlink: oprit")
@@ -97,37 +94,32 @@ class DownlinkRunner(
         }
     }
 
-    /** O sesiune BLE: rulează până se pierde legătura. Întoarce motivul opririi. */
+    /**
+     * O sesiune BLE pe conexiunea ținută deschisă de [BleGatewayTransport.listen] (aceeași folosită și la trimitere).
+     * Rulează până se pierde legătura. Întoarce motivul opririi.
+     */
     private suspend fun bleSession(): String {
         if (!BleGatewayTransport.hasPermissions(context)) return "Downlink: lipsesc permisiunile Bluetooth"
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return "Downlink: Bluetooth este oprit"
         report("Downlink: caut gateway-ul…", LinkHealth.SEARCHING)
-        val device = withTimeoutOrNull(SCAN_MS) { scanForGateway(adapter.bluetoothLeScanner) }
-            ?: return "Downlink: niciun gateway în apropiere"
-        val gatt = GattClient(context, device)
-        try {
-            gatt.open()
-            if (!gatt.has(BleGateway.DOWNLINK)) return "Downlink: gateway-ul ${gatt.name} nu are downlink (versiune veche)"
-            gatt.requestMtu(517)
-            if (hubKeys.key.value == null) {
-                // trust on first use: cheia vine de la gateway; amprenta e afișată în Setări pentru verificare
-                hubKeys.save(gatt.read(BleGateway.HUB_KEY).toString(Charsets.UTF_8), source = "gateway ${gatt.name}")
-            }
-            gatt.subscribe(BleGateway.DOWNLINK)
-            gatt.write(BleGateway.SYNC, JSONObject().put("after", cursor.get()).toString().toByteArray())
-            report("Downlink: conectat la ${gatt.name} · seq ${cursor.get()}", LinkHealth.LIVE)
-            val reassembler = Reassembler()
-            for ((uuid, value) in gatt.notifications) {
-                if (uuid != BleGateway.DOWNLINK) continue
-                val whole = reassembler.add(value) ?: continue
-                onResult(processor.process(JSONObject(whole.toString(Charsets.UTF_8))))
-                report("Downlink: conectat la ${gatt.name} · seq ${cursor.get()}", LinkHealth.LIVE)
-            }
-            return "Downlink: legătura cu ${gatt.name} s-a închis, reconectez"
-        } finally {
-            gatt.close()
-        }
+        var name: String? = null
+        ble.listen(
+            after = cursor.get(),
+            onEnvelope = { json ->
+                onResult(processor.process(JSONObject().put("envelope", JSONObject(json))))
+                report("Downlink: conectat la $name · seq ${cursor.get()}", LinkHealth.LIVE)
+            },
+            onCursor = { seq -> if (seq > cursor.get()) cursor.set(seq) },
+            // trust on first use: cheia vine de la gateway; amprenta e afișată în Setări pentru verificare
+            needHubKey = { hubKeys.key.value == null },
+            onHubKey = { pem -> hubKeys.save(pem, source = "gateway BLE") },
+            onConnected = { n ->
+                name = n
+                report("Downlink: conectat la $n · seq ${cursor.get()}", LinkHealth.LIVE)
+            },
+        )
+        return if (name == null) "Downlink: niciun gateway în apropiere" else "Downlink: legătura cu $name s-a închis, reconectez"
     }
 
     /** Un long-poll direct la hub (modul Wi-Fi), cu aceeași semnătură de cerere ca un gateway. Null = continuă imediat. */
@@ -175,6 +167,5 @@ class DownlinkRunner(
 
     private companion object {
         const val RETRY_MS = 5_000L
-        const val SCAN_MS = 10_000L
     }
 }
