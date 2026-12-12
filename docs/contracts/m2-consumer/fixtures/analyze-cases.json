@@ -1,0 +1,709 @@
+{
+  "description": "Analysis answers from the AI service and how a consumer must treat each.",
+  "cases": [
+    {
+      "id": "A-01",
+      "title": "Incident analysis: usable, advisory",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": null
+      },
+      "m3_request": {
+        "message": {
+          "id": "00000000-0000-0000-0000-000000000002",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "sender_id": "00000000-0000-0000-0000-000000000003",
+          "channel_id": "00000000-0000-0000-0000-000000000004",
+          "recipient_id": null,
+          "body": "Fictional report: a visitor collapsed near the main stage.",
+          "priority": "normal",
+          "created_at": "2026-12-09T12:00:00Z",
+          "expires_at": "2026-12-09T14:00:00Z",
+          "delivery_state": "queued"
+        }
+      },
+      "real_m3_output": true
+    },
+    {
+      "id": "A-02",
+      "title": "Negative analysis is valid advice: the message flows on unchanged, no safety claim, no incident created",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "d950c887-8768-5633-9308-c1c679ccc38c",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": false,
+          "category": null,
+          "priority_suggestion": "normal",
+          "reported_location": "zona C",
+          "recommended_department": null,
+          "missing_fields": [],
+          "explanation": "NO_RULE_MATCH: no active incident signal found; this is not evidence that the situation is safe. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_valid_empty",
+        "reason": "valid_negative",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": null
+      },
+      "m3_request": {
+        "message": {
+          "id": "00000000-0000-0000-0000-000000000002",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "sender_id": "00000000-0000-0000-0000-000000000003",
+          "channel_id": "00000000-0000-0000-0000-000000000004",
+          "recipient_id": null,
+          "body": "Echipa de curatenie preia zona C la ora 14.",
+          "priority": "normal",
+          "created_at": "2026-12-09T12:00:00Z",
+          "expires_at": "2026-12-09T14:00:00Z",
+          "delivery_state": "queued"
+        }
+      },
+      "real_m3_output": true,
+      "obligations": {
+        "message_delivery": "unchanged",
+        "incident_created": false,
+        "treat_as_safe": false
+      }
+    },
+    {
+      "id": "A-03",
+      "title": "Incident without category: nullable properties tolerated",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "b5b65f95-7750-5a59-9b73-101d8642bd7f",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": null,
+          "recommended_department": null,
+          "missing_fields": [
+            "category",
+            "location"
+          ],
+          "explanation": "REPORTER_PRIORITY: sender marked the message urgent. CATEGORY_UNDETERMINED: the text does not state the kind of incident. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": null
+      },
+      "m3_request": {
+        "message": {
+          "id": "00000000-0000-0000-0000-000000000002",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "sender_id": "00000000-0000-0000-0000-000000000003",
+          "channel_id": "00000000-0000-0000-0000-000000000004",
+          "recipient_id": null,
+          "body": "Please come to the north gate.",
+          "priority": "urgent",
+          "created_at": "2026-12-09T12:00:00Z",
+          "expires_at": "2026-12-09T14:00:00Z",
+          "delivery_state": "queued"
+        }
+      },
+      "real_m3_output": true
+    },
+    {
+      "id": "A-04",
+      "title": "Schema-valid values the current engine never emits (null priority, numeric confidence) are tolerated",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": null,
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": 0.8,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_success",
+        "reason": "ok",
+        "use_ai_result": true,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "none",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-10",
+      "title": "Success body is not JSON text",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "text/html"
+        },
+        "body_text": "<html>ok</html>"
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "invalid_json",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-11",
+      "title": "Success body is empty",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "invalid_json",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-12",
+      "title": "Success body is a JSON array",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": [
+          {
+            "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+            "event_id": "00000000-0000-0000-0000-000000000001",
+            "source_message_id": "00000000-0000-0000-0000-000000000002",
+            "is_incident": true,
+            "category": null,
+            "priority_suggestion": "urgent",
+            "reported_location": "main stage",
+            "recommended_department": null,
+            "missing_fields": [
+              "category"
+            ],
+            "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+            "confidence": null,
+            "requires_human_review": true,
+            "model_version": "rules-0.3",
+            "created_at": "2026-12-09T12:00:30Z"
+          }
+        ]
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "invalid_json",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-13",
+      "title": "Missing required property",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-14",
+      "title": "Unknown extra property",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z",
+          "score": 0.9
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-15",
+      "title": "Human-review flag false",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": false,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-16",
+      "title": "Human-review flag missing",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-17",
+      "title": "Event identity mismatch",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000063",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "identity",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-18",
+      "title": "Source-message mismatch",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-00000000004d",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "identity",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-19",
+      "title": "Confidence out of range",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": 1.5,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-20",
+      "title": "Unknown category value",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": "weather",
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30Z"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    },
+    {
+      "id": "A-21",
+      "title": "Timestamp without the UTC marker",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "eabe2f32-66e4-594f-9542-0264eb61d762",
+          "event_id": "00000000-0000-0000-0000-000000000001",
+          "source_message_id": "00000000-0000-0000-0000-000000000002",
+          "is_incident": true,
+          "category": null,
+          "priority_suggestion": "urgent",
+          "reported_location": "main stage",
+          "recommended_department": null,
+          "missing_fields": [
+            "category"
+          ],
+          "explanation": "RULE_MATCH: active incident wording (general help request). CATEGORY_UNDETERMINED: the text does not state the kind of incident. PRIORITY_RAISED: incident wording suggests urgent. RULES_ONLY: advisory result; verify the original report.",
+          "confidence": null,
+          "requires_human_review": true,
+          "model_version": "rules-0.3",
+          "created_at": "2026-12-09T12:00:30"
+        }
+      },
+      "expected": {
+        "classification": "ai_invalid_response",
+        "reason": "schema",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none",
+        "visible": "contract_violation",
+        "source_label": null
+      }
+    }
+  ]
+}
