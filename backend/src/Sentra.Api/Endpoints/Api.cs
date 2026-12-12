@@ -199,7 +199,7 @@ public static class Api
                 return dup.SenderId == sender.Id && dup.Body == body ? Ok(dup.Dto()) : Http.Error(409, "duplicate_id", "A message with this id and different content exists.");
             var now = Now(c);
             var m = new Message { Id = r.Id, EventId = r.EventId, SenderId = sender.Id, ChannelId = r.ChannelId, RecipientId = r.RecipientId, Body = body, Priority = r.Priority,
-                CreatedAt = now, ExpiresAt = now.AddMinutes(15), DeliveryState = DeliveryState.Relayed };
+                CreatedAt = now, ExpiresAt = now.AddMinutes(15), DeliveryState = DeliveryState.Queued }; // relayed once a gateway takes it from the outbox
             db.Messages.Add(m);
             await db.SaveChangesAsync();
             await notify.MessageReceived(m);
@@ -217,6 +217,34 @@ public static class Api
 
         // ---------- gateway (M2-13): authenticated per envelope by HMAC, not by a user token ----------
         app.MapPost("/api/gateway/envelopes", async (GatewayBatch b, Gateway gw) => Ok(new { results = await gw.Accept(b) })).AllowAnonymous();
+
+        // downlink: the gateway long-polls for hub-signed envelopes after its cursor (shared/protocols/gateway.md)
+        app.MapGet("/api/gateway/outbox", async (Guid event_id, long? after, int? wait, HttpRequest req, IConfiguration cfg, SentraDb db, OutboxSignal signal,
+            Notifier notify, TimeProvider c, CancellationToken ct) =>
+        {
+            var cursor = Math.Max(0, after ?? 0);
+            if (GatewayRequestAuth.Check(req, cfg, Now(c), event_id, cursor) is { } why) return Http.Error(401, "unauthorized", why);
+            var waiter = signal.Next; // taken before the read, so nothing added in between is missed
+            var rows = await OutboxReader.After(db, event_id, cursor, Now(c), 100);
+            if (rows.Count == 0 && Math.Clamp(wait ?? 25, 0, 30) is var secs and > 0)
+            {
+                try { await Task.WhenAny(waiter, Task.Delay(TimeSpan.FromSeconds(secs), ct)); } catch (OperationCanceledException) { }
+                if (ct.IsCancellationRequested) return Results.Empty;
+                rows = await OutboxReader.After(db, event_id, cursor, Now(c), 100);
+            }
+            // console messages taken by a gateway are now on their way: queued → relayed
+            var ids = rows.Where(r => r.Type == "message").Select(r => r.MessageId).ToList();
+            var queued = await db.Messages.Where(m => ids.Contains(m.Id) && m.DeliveryState == DeliveryState.Queued).ToListAsync();
+            foreach (var m in queued) m.DeliveryState = DeliveryState.Relayed;
+            if (queued.Count > 0) { await db.SaveChangesAsync(); foreach (var m in queued) await notify.MessageReceived(m); }
+            return Ok(new
+            {
+                entries = rows.Select(r => new { seq = r.Seq, envelope = System.Text.Json.Nodes.JsonNode.Parse(r.EnvelopeJson) }),
+                next_after = rows.Count > 0 ? rows[^1].Seq : cursor,
+            });
+        }).AllowAnonymous();
+        app.MapGet("/api/gateway/hub-key", (HubSigner s) => Ok(new { key_id = HubSigner.KeyId, algorithm = "ECDSA-P256-SHA256", signature_format = "der-base64url", public_key_pem = s.PublicKeyPem }))
+            .AllowAnonymous();
 
         // ---------- audit and analytics (M2-16, M2-18) ----------
         api.MapGet("/audit", async (Guid event_id, Guid? entity_id, int? limit, SentraDb db) =>
