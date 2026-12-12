@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,8 +19,17 @@ android {
         versionName = "0.1.0"
     }
 
+    // Optional: sentra.gatewayKey=<base64> in local.properties (git-ignored) pre-loads the HMAC key in debug builds.
+    val localProps = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+
     buildTypes {
+        debug {
+            buildConfigField("String", "DEFAULT_GATEWAY_KEY", "\"${localProps.getProperty("sentra.gatewayKey", "")}\"")
+        }
         release {
+            buildConfigField("String", "DEFAULT_GATEWAY_KEY", "\"\"")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -32,6 +43,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

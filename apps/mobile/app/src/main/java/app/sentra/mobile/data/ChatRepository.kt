@@ -93,6 +93,34 @@ class ChatRepository(
         return if (existing.sameContentAs(message)) ReceiveResult.DUPLICATE else ReceiveResult.CONFLICT
     }
 
+    /**
+     * Envelope de la hub, primit prin gateway (downlink). Păstrează doar mesajele de canal și DM-urile mele.
+     * shortcut: semnătura ECDSA a hub-ului nu e verificată; verific-o cu cheia din /api/gateway/hub-key înainte de producție.
+     */
+    suspend fun receiveEnvelope(json: String): ReceiveResult? {
+        val o = org.json.JSONObject(json)
+        fun opt(k: String) = if (o.isNull(k)) null else o.getString(k).lowercase()
+        if (o.optString("type") != "message" || opt("event_id") != eventId.lowercase()) return null
+        val sender = opt("sender_id")!!
+        val recipient = opt("recipient_id")
+        if (recipient != null && recipient != me.id.lowercase() && sender != me.id.lowercase()) return null
+        return receive(
+            ChatMessage(
+                id = opt("message_id")!!,
+                eventId = eventId,
+                senderId = sender,
+                channelId = opt("channel_id"),
+                recipientId = recipient,
+                body = org.json.JSONObject(o.getString("payload")).getString("body"),
+                priority = Priority.fromWire(o.getString("priority")),
+                createdAt = java.time.Instant.parse(o.getString("created_at")),
+                expiresAt = java.time.Instant.parse(o.getString("expires_at")),
+                deliveryState = DeliveryState.DELIVERED,
+                hubPersisted = true,
+            ),
+        )
+    }
+
     /** Aplicat la ACK de la destinație (M1-08). Tranzițiile înapoi sunt ignorate. */
     suspend fun markState(messageId: String, state: DeliveryState): Boolean = transition(messageId, state)
 
