@@ -10,6 +10,7 @@ import app.sentra.mobile.data.gateway.GatewaySettings
 import app.sentra.mobile.data.gateway.GatewayStatus
 import app.sentra.mobile.data.gateway.HttpGatewayTransport
 import app.sentra.mobile.data.gateway.SwitchingTransport
+import app.sentra.mobile.data.gateway.TransportMode
 import app.sentra.mobile.data.model.DemoData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,9 +36,10 @@ class SentraApp : Application() {
         gatewaySettings = GatewaySettings(this)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty().take(8)
         hubTransport = HttpGatewayTransport(gatewaySettings, gatewayId = "android-$androidId", status = gatewayStatus)
+        val ble = BleGatewayTransport(this, gatewaySettings, gatewayStatus)
         val transport = SwitchingTransport(
             gatewaySettings,
-            ble = BleGatewayTransport(this, gatewaySettings, gatewayStatus),
+            ble = ble,
             wifi = hubTransport,
         )
         // Identitatea se alege în Setări și se aplică la repornirea aplicației.
@@ -61,9 +63,24 @@ class SentraApp : Application() {
                 delay(OUTBOX_TICK_MS)
             }
         }
+        // Downlink: conexiune ținută deschisă cu gateway-ul; mesajele hub-ului (consolă, alte telefoane) sosesc pe loc.
+        appScope.launch {
+            val prefs = getSharedPreferences("downlink", MODE_PRIVATE)
+            while (true) {
+                if (gatewaySettings.load().mode == TransportMode.BLE) {
+                    ble.listen(
+                        after = prefs.getLong("after", 0),
+                        onEnvelope = { runCatching { chatRepository.receiveEnvelope(it) } },
+                        onCursor = { prefs.edit().putLong("after", it).apply() },
+                    )
+                }
+                delay(RECONNECT_MS)
+            }
+        }
     }
 
     private companion object {
         const val OUTBOX_TICK_MS = 5_000L
+        const val RECONNECT_MS = 2_000L
     }
 }
