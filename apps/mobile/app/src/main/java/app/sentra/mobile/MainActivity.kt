@@ -37,6 +37,7 @@ import app.sentra.mobile.ui.reports.ReportsViewModel
 import app.sentra.mobile.ui.settings.SettingsScreen
 import app.sentra.mobile.ui.settings.SettingsViewModel
 import app.sentra.mobile.ui.theme.SentraTheme
+import app.sentra.mobile.ui.web.WebScreen
 
 class MainActivity : ComponentActivity() {
     /** Deschis din notificarea de incident: lista de incidente. */
@@ -68,9 +69,13 @@ class MainActivity : ComponentActivity() {
                 val openCount = incidents.count { it.stillAssigned && it.status.isOpen }
                 val request by openRequest
                 LaunchedEffect(request) {
-                    if (request == "incidents") { nav.navigate("incidents"); openRequest.value = null }
+                    if (request == "incidents") { nav.popBackStack("web", inclusive = false); openRequest.value = null }
                 }
-                NavHost(navController = nav, startDestination = "conversations") {
+                NavHost(navController = nav, startDestination = "web") {
+                    // Interfața principală: aceeași ca site-ul (harta 3D, chat ca Discord, incidente), peste logica nativă.
+                    composable("web") {
+                        WebScreen(app, app.webUi, onSettings = { nav.navigate("settings") })
+                    }
                     composable("conversations") {
                         ConversationsScreen(
                             viewModel = viewModel { ConversationsViewModel(repository) },

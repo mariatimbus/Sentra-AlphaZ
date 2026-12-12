@@ -1,12 +1,13 @@
 // M4-19 post-event analytics and M4-20 black box: both read the backend's audit trail, never the simulation.
 import { useEffect, useState } from 'react'
-import { History, RefreshCw } from 'lucide-react'
+import { Download, FileCheck, History, RefreshCw } from 'lucide-react'
 import { useStore } from '../store'
 import { API, call, type AuditDto } from '../live'
 import { useAuth } from '../auth/AuthGate'
 import { EVENT_ID, zoneById } from '../data/venue'
 import { CATEGORY_LABEL, STATUS_LABEL } from '../theme'
 import type { Incident } from '../types'
+import { buildReport, verifyReport, type Verdict } from '../report'
 
 interface Durations { samples: number; median_seconds: number | null; p90_seconds: number | null }
 interface Report {
@@ -20,8 +21,62 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: 
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function Insights() {
-  if (!API) return <div className="admin-body"><p className="empty">Analytics and the black box read the backend's audit log. Set VITE_API_URL and start the backend to use them; the simulation has no audit trail.</p></div>
-  return <div className="admin-body"><Analytics /><BlackBox /></div>
+  if (!API) return <div className="admin-body"><Export /><p className="empty">Analytics and the black box read the backend's audit log. Set VITE_API_URL and start the backend to use them; the simulation has no audit trail.</p></div>
+  return <div className="admin-body"><Export /><Analytics /><BlackBox /></div>
+}
+
+const save = (name: string, text: string, type: string) => {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+
+/** M4-22: download a report that carries its own SHA-256, and check one later. */
+function Export() {
+  const { s } = useStore()
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [check, setCheck] = useState<(Verdict & { files: string }) | null>(null)
+  const exportNow = async () => {
+    setBusy(true); setErr(null)
+    try {
+      const analytics = API ? await call<Report>(`/api/analytics?event_id=${EVENT_ID}`) : null
+      const at = new Date()
+      const { json, csv, report } = buildReport({ event_id: EVENT_ID, generated_at: at.toISOString(), data_source: s.live ? 'live' : 'simulation', analytics, incidents: s.incidents, timeline: s.timeline })
+      const stamp = at.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-') + 'Z' // UTC, like generated_at
+      save(`sentra-report-${stamp}.json`, json, 'application/json')
+      save(`sentra-incidents-${stamp}.csv`, csv, 'text/csv')
+      setDone(report.sha256)
+    } catch (e) { setErr(errorOf(e)) } finally { setBusy(false) }
+  }
+  const verify = async (files: FileList | null) => {
+    if (!files?.length) return
+    const list = [...files], json = list.find((f) => f.name.endsWith('.json')), csv = list.find((f) => f.name.endsWith('.csv'))
+    const names = list.map((f) => f.name).join(', ')
+    if (!json) return setCheck({ ok: false, reason: 'Choose the .json report (and its .csv, if you have it).', files: names })
+    setCheck({ ...verifyReport(await json.text(), csv && (await csv.text())), files: names })
+  }
+  return (
+    <>
+      <h2>Export <span className="count">{s.live ? 'live data' : 'simulation data, labelled as such in the file'}</span></h2>
+      <div className="export-row">
+        <button className="btn btn--primary btn--sm" onClick={() => void exportNow()} disabled={busy}><Download size={13} />{busy ? 'Exporting…' : 'Export report'}</button>
+        <label className="btn btn--sm file-btn"><FileCheck size={13} />Verify a report<input type="file" accept=".json,.csv" multiple onChange={(e) => { void verify(e.target.files); e.target.value = '' }} /></label>
+      </div>
+      <p className="hint">Downloads a JSON report and an incidents CSV. The report carries the SHA-256 of its own contents and of the CSV, so a changed file fails verification.</p>
+      {err && <p className="error" role="alert">{err}</p>}
+      {done && <p className="hint">Exported · SHA-256 <code className="hash">{done}</code></p>}
+      {check && (
+        <p className={check.ok ? 'verdict is-ok' : 'verdict is-bad'} role="status">
+          {check.ok
+            ? <>Verified: unchanged since {new Date(check.report.generated_at).toLocaleString('en-GB')}, {check.report.data_source} data, {check.report.incidents.length} incidents{check.files.includes('.csv') ? ', CSV matches' : ''}.</>
+            : <>Not verified: {check.reason}</>}
+          <span>{check.files}</span>
+        </p>
+      )}
+    </>
+  )
 }
 
 function Analytics() {

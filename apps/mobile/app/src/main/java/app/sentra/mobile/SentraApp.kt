@@ -11,6 +11,7 @@ import app.sentra.mobile.data.downlink.DownlinkRunner
 import app.sentra.mobile.data.downlink.HubKeyStore
 import app.sentra.mobile.data.downlink.PrefsCursor
 import app.sentra.mobile.ui.AlertNotifier
+import app.sentra.mobile.ui.web.WebUiState
 import app.sentra.mobile.data.db.SentraDatabase
 import app.sentra.mobile.data.gateway.BleGatewayTransport
 import app.sentra.mobile.data.gateway.GatewaySettings
@@ -42,15 +43,20 @@ class SentraApp : Application() {
     lateinit var hubTransport: HttpGatewayTransport
         private set
     val gatewayStatus = GatewayStatus()
+    /** Starea pentru interfața web (WebView), ținută la nivel de aplicație ca să supraviețuiască rotirii ecranului. */
+    val webUi by lazy {
+        WebUiState(appScope, chatRepository, incidentRepository, reportRepository, downlink, chatRepository.me)
+    }
 
     override fun onCreate() {
         super.onCreate()
         gatewaySettings = GatewaySettings(this)
         val androidId = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty().take(8)
         hubTransport = HttpGatewayTransport(gatewaySettings, gatewayId = "android-$androidId", status = gatewayStatus)
+        val ble = BleGatewayTransport(this, gatewaySettings, gatewayStatus)
         val transport = SwitchingTransport(
             gatewaySettings,
-            ble = BleGatewayTransport(this, gatewaySettings, gatewayStatus),
+            ble = ble,
             wifi = hubTransport,
         )
         // Identitatea se alege în Setări și se aplică la repornirea aplicației.
@@ -65,7 +71,7 @@ class SentraApp : Application() {
         val cursor = PrefsCursor(this)
         val notifier = AlertNotifier(this)
         val processor = DownlinkProcessor(me, { hubKeys.key.value }, incidentRepository, chatRepository, cursor)
-        downlink = DownlinkRunner(this, gatewaySettings, hubKeys, processor, cursor) { result ->
+        downlink = DownlinkRunner(this, gatewaySettings, hubKeys, processor, cursor, ble) { result ->
             if (result is DownlinkResult.NewAssignment) notifier.incidentAssigned(result.incidentId, result.description)
         }
         downlink.start(appScope)

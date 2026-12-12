@@ -1,0 +1,23 @@
+/* A slim rail: one icon and one word per function. */
+.app { grid-template-columns: 92px minmax(0, 1fr) 360px; }
+.rail { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding: 10px 8px; background: var(--surface); border-right: 1px solid var(--edge); }
+.rail > button, .rail > a { display: flex; flex: none; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 62px; border-radius: 14px; font-size: 11px; font-weight: 700; color: var(--label-2); text-decoration: none; }
+.rail > button:hover { background: var(--surface-2); color: var(--label); }
+.rail > [aria-current] { background: var(--surface-3); color: var(--green); }
+.rail > .rail-sos { background: var(--red); color: #000; margin-bottom: 8px; }
+.rail > .rail-close, .rail-toggle { display: none; }
+@media (min-width: 761px) {
+  /* one way to each place: the rail replaces these, and the panel already counts the incidents */
+  .app .topbar .views [aria-label="Admin"], .app .topbar .views [aria-label="Wristbands"], .app .topbar .kpis, .app .admin-head .views { display: none; }
+  .app .topbar .views { margin-left: auto; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .rail { display: none; }
+  .rail.is-open { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 10px; position: fixed; inset: 0; z-index: 95; padding: 12px; background: var(--bg); }
+  .rail.is-open > button, .rail.is-open > a { min-height: 96px; font-size: 14px; background: var(--surface-2); }
+  .rail.is-open > .rail-sos { grid-column: 1 / -1; background: var(--red); margin: 0; }
+  .rail.is-open > .rail-close { display: flex; flex-direction: row; grid-column: 1 / -1; min-height: 44px; }
+  .rail-toggle { display: flex; position: fixed; left: 12px; bottom: 84px; z-index: 40; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px; border-radius: 999px; background: var(--green); color: #000; font-weight: 800; box-shadow: var(--depth); }
+  .view-chat .rail-toggle { display: none; } /* would sit on the message box */
+}

@@ -99,3 +99,53 @@ class HubForwarder:
             return []
         with open(self.queue_file, encoding="utf-8") as f:
             return [json.loads(line) for line in f if line.strip()]
+
+
+# ---------------------------------------------------------------- downlink: hub -> gateway -> phones
+DOWN_HEADER = 6  # [seq:u32][index:u8][count:u8]; count 0 = "done", its seq is the phone's new cursor
+DOWN_LIMIT = 20  # envelopes per pull; the phone pulls again for the rest
+
+
+def downlink_frames(entries, after: int, chunk: int):
+    """entries: [(seq, envelope_bytes)] oldest first. Frames for the envelopes after `after`, then a done frame."""
+    cursor = after
+    frames = []
+    for seq, data in [e for e in entries if e[0] > after][:DOWN_LIMIT]:
+        parts = [data[i:i + chunk] for i in range(0, len(data), chunk)] or [b""]
+        if len(parts) > 255:
+            cursor = seq
+            continue  # too big for one transfer: skip it rather than block the queue
+        frames += [seq.to_bytes(4, "big") + bytes([i, len(parts)]) + p for i, p in enumerate(parts)]
+        cursor = seq
+    return frames + [cursor.to_bytes(4, "big") + bytes([0, 0])]
+
+
+class Outbox:
+    """Long-polls GET /api/gateway/outbox (gateway.md, Downlink) and keeps the recent envelopes in memory."""
+
+    def __init__(self, hub_url, key: bytes, key_id: str, event_id: str, keep=500):
+        self.hub, self.key, self.key_id, self.event_id, self.keep = hub_url.rstrip("/"), key, key_id, event_id, keep
+        self.entries = []  # [(seq, envelope_bytes)]
+        self.cursor = 0
+
+    def poll_once(self, wait=25):
+        import base64, hashlib, hmac
+        t = int(time.time())
+        msg = f"GET\n/api/gateway/outbox\n{self.event_id}\n{self.cursor}\n{t}".encode()
+        sig = base64.urlsafe_b64encode(hmac.new(self.key, msg, hashlib.sha256).digest()).decode().rstrip("=")
+        req = urllib.request.Request(
+            f"{self.hub}/api/gateway/outbox?event_id={self.event_id}&after={self.cursor}&wait={wait}",
+            headers={"X-Gateway-Key-Id": self.key_id, "X-Gateway-Timestamp": str(t), "X-Gateway-Signature": sig})
+        with urllib.request.urlopen(req, timeout=wait + 10) as r:
+            body = json.loads(r.read())
+        new = [(e["seq"], json.dumps(e["envelope"], separators=(",", ":")).encode()) for e in body["entries"]]
+        if body.get("latest_seq", self.cursor) < self.cursor:  # hub database was reset
+            self.entries, body["next_after"] = [], 0
+        self.entries = (self.entries + new)[-self.keep:]
+        self.cursor = body["next_after"]
+        return new
+
+    def hub_key_pem(self) -> str:
+        """The hub's ECDSA public key (PEM); phones read it from the hub_key characteristic to verify downlink."""
+        with urllib.request.urlopen(f"{self.hub}/api/gateway/hub-key", timeout=10) as r:
+            return json.loads(r.read())["public_key_pem"]
