@@ -81,9 +81,10 @@ class ChatRepositoryTest {
     private val clock = MutableClock(start)
     private val dao = FakeDao()
     private val transport = FakeTransport(SendOutcome.NO_PATH)
-    private val repo = ChatRepository(dao, transport, DemoData.me, clock = clock)
-    private val medical = ConversationRef.ChannelRef("00000000-0000-0000-0000-000000000006")
-    private val supervisorId = DemoData.contacts[1].id
+    private val me = DemoData.identities.first()
+    private val repo = ChatRepository(dao, transport, me, clock = clock)
+    private val medical = ConversationRef.ChannelRef(DemoData.channels.first { it.name == "Medical" }.id)
+    private val supervisorId = DemoData.contactsFor(me).first { it.displayName.endsWith("Sup") }.id
 
     @Test fun sendWithoutPathStaysQueued() = runBlocking {
         val m = repo.send(medical, "  test  ", Priority.URGENT)
@@ -124,7 +125,7 @@ class ChatRepositoryTest {
     }
 
     @Test fun duplicateReceiveIsIgnored() = runBlocking {
-        val incoming = DemoData.seedMessages(start)[1]
+        val incoming = DemoData.seedMessages(start).first()
         assertTrue(repo.receive(incoming))
         assertFalse(repo.receive(incoming))
         assertEquals(1, dao.rows.value.size)

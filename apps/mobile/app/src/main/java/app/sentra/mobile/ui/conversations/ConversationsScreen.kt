@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -31,6 +35,7 @@ fun ConversationsScreen(
     viewModel: ConversationsViewModel,
     myName: String,
     onOpen: (ConversationRef) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val now = Instant.now()
@@ -42,7 +47,10 @@ fun ConversationsScreen(
                     Text("SENTRA · Chat")
                 },
                 actions = {
-                    Text(myName, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(end = 16.dp))
+                    Text(myName, style = MaterialTheme.typography.labelMedium)
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Filled.Settings, contentDescription = "Setări hub")
+                    }
                 },
             )
         },
@@ -78,7 +86,7 @@ private fun ConversationItem(row: ConversationRow, now: Instant, onClick: () -> 
                 last?.body ?: "Niciun mesaj",
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = if (highlight && last != null) last.priority.color() else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (last != null && highlight) last.priority.color() else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         trailingContent = if (last == null) null else {

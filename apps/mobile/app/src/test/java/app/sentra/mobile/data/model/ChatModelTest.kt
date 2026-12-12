@@ -11,7 +11,7 @@ class ChatModelTest {
     private val expires = Instant.parse("2026-12-09T12:15:00Z")
 
     private fun message(state: DeliveryState) = ChatMessage(
-        id = "m", eventId = DemoData.EVENT_ID, senderId = DemoData.me.id,
+        id = "m", eventId = DemoData.EVENT_ID, senderId = DemoData.identities.first().id,
         channelId = "c", recipientId = null, body = "x", priority = Priority.URGENT,
         createdAt = created, expiresAt = expires, deliveryState = state,
     )
@@ -34,11 +34,12 @@ class ChatModelTest {
         val medical = DemoData.channels.first { it.name == "Medical" }
         val security = DemoData.channels.first { it.name == "Security" }
         val general = DemoData.channels.first { it.name == "General" }
-        val supervisor = DemoData.contacts.first { StaffRole.SUPERVISOR in it.roles }
+        val medic = DemoData.identities.first()
+        val supervisor = DemoData.identities.first { StaffRole.SUPERVISOR in it.roles }
 
-        assertTrue(general.isVisibleTo(DemoData.me))
-        assertTrue(medical.isVisibleTo(DemoData.me))
-        assertFalse(security.isVisibleTo(DemoData.me))
+        assertTrue(general.isVisibleTo(medic))
+        assertTrue(medical.isVisibleTo(medic))
+        assertFalse(security.isVisibleTo(medic))
         assertTrue(security.isVisibleTo(supervisor))
     }
 
