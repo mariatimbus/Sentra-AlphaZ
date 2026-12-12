@@ -26,6 +26,53 @@ EXCLUDED = (
 )
 
 
+CONTRACT_INPUTS = {
+    "docs/contracts/ai-integration.md": "contract-fixture",
+    "docs/contracts/ai-contract-acceptance.md": "contract-fixture",
+    "docs/contracts/m2-handoff-security.md": "contract-fixture",
+    "docs/contracts/m2-consumer/README.md": "contract-fixture",
+    "docs/contracts/m2-consumer/check_fixtures.py": "contract-fixture",
+    "docs/contracts/m2-consumer/fixtures/analyze-cases.json": "contract-fixture",
+    "docs/contracts/m2-consumer/fixtures/dispatch-cases.json": "contract-fixture",
+    "docs/contracts/m2-consumer/fixtures/failure-cases.json": "contract-fixture",
+    "docs/contracts/m2-consumer/policy/fallback-policy-cases.json": "contract-fixture",
+    "scripts/requirements.txt": "contract-validation",
+    "scripts/validate_contracts.py": "contract-validation",
+    "shared/api/backend.openapi.yaml": "shared-fixture",
+}
+CONTRACT_TESTS = frozenset({
+    "ai-engine/tests/test_contract_acceptance.py",
+    "ai-engine/tests/test_contract_conformance.py",
+    "ai-engine/tests/test_consumer_fixtures.py",
+    "ai-engine/tests/test_handoff_contract_inputs.py",
+})
+
+
+def require_contract_inputs(root: Path, rows: list[dict[str, str]]) -> None:
+    paths = [row["path"].casefold() for row in rows]
+    if len(paths) != len(set(paths)):
+        raise ValueError("Duplicate handoff manifest path.")
+    listed = {
+        row["path"]: row["group"] for row in rows
+        if row["group"] in {"contract-fixture", "contract-validation"}
+        or row["path"].startswith(("docs/", "scripts/"))
+        or row["path"] == "shared/api/backend.openapi.yaml"
+    }
+    if listed != CONTRACT_INPUTS:
+        raise ValueError("Invalid integrated contract input allowlist.")
+    core_tests = {row["path"] for row in rows if row["group"] == "core-test"}
+    if not CONTRACT_TESTS <= core_tests:
+        raise ValueError("The integrated contract tests must be in the core selection.")
+    for name in sorted(CONTRACT_INPUTS):
+        path = root / name
+        for parent in (*path.relative_to(root).parents, path.relative_to(root)):
+            entry = root / parent
+            if entry.is_symlink() or entry.is_junction():
+                raise ValueError(f"Integrated contract input uses a link: {name}")
+        if not path.is_file():
+            raise ValueError(f"Required integrated contract input is missing: {name}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--include-vision", action="store_true")
@@ -47,8 +94,13 @@ def main() -> int:
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     groups = {"core-test", "optional-test"} if args.include_vision else {"core-test"}
     with open("publication-manifest.tsv", encoding="utf-8", newline="") as stream:
-        paths = [row["path"] for row in csv.DictReader(stream, delimiter="\t")
-                 if row["group"] in groups]
+        rows = list(csv.DictReader(stream, delimiter="\t"))
+    try:
+        require_contract_inputs(Path.cwd().parent, rows)
+    except ValueError as exc:
+        print(f"Contract verification refused: {exc}", file=sys.stderr)
+        return 2
+    paths = [row["path"] for row in rows if row["group"] in groups]
     if not paths or any(not re.fullmatch(r"ai-engine/tests/test_[a-z_]+\.py", path) for path in paths):
         raise ValueError("Invalid handoff test allowlist.")
 

@@ -1,0 +1,1251 @@
+{
+  "description": "HTTP error statuses and transport failures for both operations.",
+  "cases": [
+    {
+      "id": "F-400-A",
+      "title": "Request rejected as invalid (a defect in the caller) (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "invalid_request",
+          "message": "body: Field required"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "request_rejected",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-400-D",
+      "title": "Request rejected as invalid (a defect in the caller) (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "invalid_request",
+          "message": "body: Field required"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "request_rejected",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-401-A",
+      "title": "Missing or wrong bearer token (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer"
+        },
+        "body": {
+          "code": "unauthorized",
+          "message": "A valid bearer token is required."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unauthorized",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-401-D",
+      "title": "Missing or wrong bearer token (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 401,
+        "headers": {
+          "content-type": "application/json",
+          "www-authenticate": "Bearer"
+        },
+        "body": {
+          "code": "unauthorized",
+          "message": "A valid bearer token is required."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unauthorized",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-403-A",
+      "title": "Event not in the service's allowlist (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 403,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "forbidden_event",
+          "message": "This service is not configured for the event."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "forbidden_event",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-403-D",
+      "title": "Event not in the service's allowlist (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 403,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "forbidden_event",
+          "message": "This service is not configured for the event."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "forbidden_event",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-404-A",
+      "title": "Unknown route (wrong base URL or version) (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "not_found",
+          "message": "Not Found"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unknown_route",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-404-D",
+      "title": "Unknown route (wrong base URL or version) (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "not_found",
+          "message": "Not Found"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unknown_route",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-405-A",
+      "title": "Method not allowed (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 405,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "method_not_allowed",
+          "message": "Method Not Allowed"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unknown_route",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-405-D",
+      "title": "Method not allowed (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 405,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "method_not_allowed",
+          "message": "Method Not Allowed"
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unknown_route",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-408-A",
+      "title": "Request body not received in time (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 408,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "body_timeout",
+          "message": "The request body reception deadline expired."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-408-D",
+      "title": "Request body not received in time (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 408,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "body_timeout",
+          "message": "The request body reception deadline expired."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-413a-A",
+      "title": "Body over the byte limit (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 413,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "body_too_large",
+          "message": "The request body byte limit was exceeded."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "payload_limit",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-413a-D",
+      "title": "Body over the byte limit (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 413,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "body_too_large",
+          "message": "The request body byte limit was exceeded."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "payload_limit",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-413b-A",
+      "title": "More responders than the limit (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 413,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "too_many_responders",
+          "message": "The dispatch responder limit was exceeded."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "payload_limit",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-413b-D",
+      "title": "More responders than the limit (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 413,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "too_many_responders",
+          "message": "The dispatch responder limit was exceeded."
+        }
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "payload_limit",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-500-A",
+      "title": "Unexpected failure inside the service (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "internal_error",
+          "message": "Unexpected error; use the manual workflow."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-500-D",
+      "title": "Unexpected failure inside the service (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 500,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "internal_error",
+          "message": "Unexpected error; use the manual workflow."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-503-A",
+      "title": "No free capacity, nothing processed (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "service_busy",
+          "message": "The AI request capacity is occupied."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-503-D",
+      "title": "No free capacity, nothing processed (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 503,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "code": "service_busy",
+          "message": "The AI request capacity is occupied."
+        }
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-502-A",
+      "title": "Proxy-style failure with an empty body (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 502,
+        "headers": {},
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-502-D",
+      "title": "Proxy-style failure with an empty body (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 502,
+        "headers": {},
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "retryable_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-400e-A",
+      "title": "Server-level rejection of a malformed length: plain content type, empty body (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 400,
+        "headers": {
+          "content-type": "text/plain; charset=utf-8"
+        },
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "request_rejected",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-400e-D",
+      "title": "Server-level rejection of a malformed length: plain content type, empty body (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 400,
+        "headers": {
+          "content-type": "text/plain; charset=utf-8"
+        },
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "request_rejected",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-429-A",
+      "title": "Unlisted client error (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 429,
+        "headers": {},
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unexpected_status",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-429-D",
+      "title": "Unlisted client error (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "http",
+        "status": 429,
+        "headers": {},
+        "body_text": ""
+      },
+      "expected": {
+        "classification": "ai_misconfigured",
+        "reason": "unexpected_status",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "none_until_changed",
+        "visible": "misconfigured",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-timeout-A",
+      "title": "No answer before the client timeout (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "client_timeout"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-timeout-D",
+      "title": "No answer before the client timeout (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "client_timeout"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-refused-A",
+      "title": "Connection refused (service not running) (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "connection_refused"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-refused-D",
+      "title": "Connection refused (service not running) (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "connection_refused"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-reset-A",
+      "title": "Connection reset mid-answer (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "connection_reset"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-reset-D",
+      "title": "Connection reset mid-answer (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "connection_reset"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    },
+    {
+      "id": "F-late-A",
+      "title": "Answer arrives after the client already timed out: ignore it (analyze)",
+      "operation": "analyze",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "message_id": "00000000-0000-0000-0000-000000000002"
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "late_answer_ignored"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "none",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": null
+      }
+    },
+    {
+      "id": "F-late-D",
+      "title": "Answer arrives after the client already timed out: ignore it (dispatch)",
+      "operation": "dispatch",
+      "context": {
+        "event_id": "00000000-0000-0000-0000-000000000001",
+        "incident_id": "00000000-0000-0000-0000-000000000005",
+        "category": "medical",
+        "submitted_staff_ids": [
+          "00000000-0000-0000-0000-00000000000c",
+          "00000000-0000-0000-0000-00000000000a",
+          "00000000-0000-0000-0000-00000000000b"
+        ],
+        "caller_excluded": [
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000014",
+            "reason": "availability status older than the freshness limit"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000015",
+            "reason": "incompatible active assignment"
+          },
+          {
+            "staff_id": "00000000-0000-0000-0000-000000000016",
+            "reason": "declined this incident earlier"
+          }
+        ]
+      },
+      "upstream": {
+        "kind": "network",
+        "failure": "late_answer_ignored"
+      },
+      "expected": {
+        "classification": "ai_unavailable",
+        "reason": "transport_failure",
+        "use_ai_result": false,
+        "fallback": "same_policy",
+        "retry": "backoff",
+        "visible": "degraded",
+        "source_label": "fallback_rules"
+      }
+    }
+  ]
+}
