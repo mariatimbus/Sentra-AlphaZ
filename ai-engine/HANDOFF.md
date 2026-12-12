@@ -19,7 +19,7 @@ For service installation without the test tools, use `requirements.txt` with the
 
 `requirements.txt` declares FastAPI, Pydantic and Uvicorn plus the existing NumPy and sklearn research dependencies. The rules-only startup imports neither ML package. `requirements-dev.txt` adds HTTPX, jsonschema and pytest. `requirements-embedding.txt` declares the disabled embedding experiment's optional ONNX Runtime and tokenizers. Internal routing, deduplication, summaries, crowd and Digital Twin have no public M3 endpoint. Classifiers and the LLM provider stay disabled. Vision is optional. Its synthetic regression tests can be run after installing the existing `requirements-vision.txt` in a separate test environment and invoking `python -B verify_handoff.py --include-vision`. Licensed model files are unnecessary for these tests.
 
-The constraints record resolved versions for Windows x64/Python 3.13.7. They are not a wheel-hash lock or a guarantee of future index availability. Shared OpenAPI still needs reconciliation for the pilot URL, 408/413/503 and the separate 409 discrepancy. The reception deadline bounds body reads. It cannot stop synchronous CPU work. M2 and ingress still own caller, transport and connection limits.
+The constraints record resolved versions for Windows x64/Python 3.13.7. They are not a wheel-hash lock or a guarantee of future index availability. Shared OpenAPI 0.2.0 documents the pilot URL, authentication, event scope, 408/413/503 and omits the unused 409; the integration contract is `docs/contracts/ai-integration.md`. The contract acceptance tests are core tests. Live loopback acceptance starts its own temporary service and is run separately with `python -B tests/live/pilot_acceptance.py --evidence-dir <empty directory>`. The reception deadline bounds body reads. It cannot stop synchronous CPU work. M2 and ingress still own caller, transport and connection limits.
 
 ## File custody
 
@@ -27,7 +27,34 @@ The constraints record resolved versions for Windows x64/Python 3.13.7. They are
 
 Keep all datasets, protected families and derived material, private vision data, model weights, activation records, secrets, virtual environments, caches, logs, temporary files and workstation runtimes out of the handoff. Historical report trees and NLP dataset or training utilities omitted from the manifest need separate review before any publication. Links in the original README to archived research may require those local records.
 
-## Integrity snapshot
+## Integration verification and integrity
+
+On the contract release, use the reviewed manifest at the integration revision. It includes the
+exact nine `docs/contracts` inputs, two contract validator files in `scripts/`, and the backend OpenAPI.
+Core `verify_handoff.py` requires those paths and the contract acceptance test modules.
+Missing inputs or unapproved additions fail before pytest. Use the same `--include-vision` option
+for synthetic vision coverage. No dataset or model weights are part of either selection.
+
+The integration release records a separate external snapshot with repository-relative paths, SHA-256
+of committed bytes, Git blob IDs and the source and base revisions. Check out the exact manifest
+paths and verify those blobs and checkout normalization before comparing any working-tree bytes.
+Keep the snapshot and its SHA-256 with the release evidence. No prior snapshot is replaced.
+
+For the OpenAPI check, from the repository root use an isolated Python environment and run:
+
+```powershell
+python -m pip install -r scripts/requirements.txt
+python -B scripts/validate_contracts.py
+python -B docs/contracts/m2-consumer/check_fixtures.py
+```
+
+The reference checker validates fixture expectations. Group B requires running the fixtures against
+the M2 consumer implementation. Group C exercises the actual integrated M2 and M3 services.
+
+## Historical source handoff integrity snapshot (ca40eaf)
+
+The procedure below applies to the original 92-file source handoff and its paired snapshot at
+`ca40eaf827f122560ab7145f00d2d950397a5649`. Use the manifest and verifier from that revision for the historical checks.
 
 Approval binds to one reviewed state, not to the manifest name. After the final review, a snapshot file is generated outside the repository, so it never hashes itself. It is a tab-separated file with the header `scope`, `sha256`, `path`. It holds one row per manifest path: the 92 `ai-engine` files, including `publication-manifest.tsv`, and the 13 `shared` fixtures under a separate scope for reproducibility. Hash only manifest paths and never any other file. The reviewer keeps the snapshot and records the SHA-256 of the snapshot file itself at approval.
 
