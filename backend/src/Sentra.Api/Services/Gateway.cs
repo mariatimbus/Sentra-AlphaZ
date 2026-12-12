@@ -38,6 +38,7 @@ file class ReportPayload { public Guid? IncidentId { get; init; } public Categor
 file class StatusPayload { public required StaffStatus Status { get; init; } }
 file class LocationPayload { public required LocationDto Location { get; init; } }
 file class AckPayload { public required Guid MessageId { get; init; } }
+file class IncidentAckPayload { public required Guid IncidentId { get; init; } public required bool Accepted { get; init; } public string? Reason { get; init; } public required int ExpectedVersion { get; init; } }
 
 /// BLE gateway intake (M2-13): authenticate first, then expiry, then dedupe on (event_id, message_id), then process.
 public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue ai, IConfiguration cfg, TimeProvider clock)
@@ -97,7 +98,16 @@ public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue 
                     if ((e.ChannelId is null) == (e.RecipientId is null)) return ("rejected", "need_exactly_one_of_channel_or_recipient");
                     var p = Parse<MessagePayload>(e.Payload);
                     if (string.IsNullOrWhiteSpace(p.Body) || p.Body.Length > 2000) return ("rejected", "bad_body");
-                    if (e.ChannelId is { } ch && !await db.Channels.AnyAsync(c => c.Id == ch && c.EventId == e.EventId)) return ("rejected", "unknown_channel");
+                    if (e.ChannelId is { } ch)
+                    {
+                        // same channel rules as POST /api/messages; on the phone, supervisor-type roles stand in for the console's admin
+                        var c = await db.Channels.FirstOrDefaultAsync(x => x.Id == ch && x.EventId == e.EventId);
+                        if (c is null) return ("rejected", "unknown_channel");
+                        var lead = sender.Roles.Any(r => r is "supervisor" or "commander" or "administrator");
+                        if (!Access.CanRead(c, sender, lead)) return ("rejected", "not_a_channel_member");
+                        if (c.Name == "announcements" && !lead) return ("rejected", "announcements_are_for_supervisors");
+                    }
+                    else if (!await db.Staff.AnyAsync(s => s.Id == e.RecipientId && s.EventId == e.EventId)) return ("rejected", "unknown_recipient");
                     var m = new Message { Id = e.MessageId, EventId = e.EventId, SenderId = e.SenderId, ChannelId = e.ChannelId, RecipientId = e.RecipientId, Body = p.Body.Trim(),
                         Priority = priority, CreatedAt = created, ExpiresAt = expires, DeliveryState = DeliveryState.Relayed };
                     db.Messages.Add(m);
@@ -148,6 +158,16 @@ public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue 
                     if (m.RecipientId != e.SenderId) return ("accepted", "ack_not_from_recipient_ignored");
                     if (m.DeliveryState is DeliveryState.Queued or DeliveryState.Relayed) { m.DeliveryState = DeliveryState.Delivered; await db.SaveChangesAsync(); await notify.MessageReceived(m); }
                     return ("accepted", null);
+                }
+                case "incident_ack":
+                {
+                    // the responder's human decision, relayed by the gateway; same rules as POST /incidents/{id}/acknowledge
+                    var p = Parse<IncidentAckPayload>(e.Payload);
+                    var i = await db.Incidents.FirstOrDefaultAsync(x => x.Id == p.IncidentId && x.EventId == e.EventId);
+                    if (i is null) return ("rejected", "unknown_incident");
+                    var (status, body) = await incidents.Acknowledge(i.Id, new AcknowledgmentRequest { RequestId = e.MessageId, Accepted = p.Accepted, Reason = p.Reason,
+                        ExpectedVersion = p.ExpectedVersion }, by, sender.Id, admin: false);
+                    return status == 200 ? ("accepted", null) : ("rejected", body is ErrorDto err ? err.Code : "incident_ack_rejected");
                 }
                 default: return ("rejected", "unknown_type");
             }

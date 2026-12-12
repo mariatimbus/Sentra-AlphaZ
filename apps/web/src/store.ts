@@ -3,6 +3,7 @@ import type { Category, CrowdForecast, Incident, IncidentStatus, Message, Priori
 import { CHANNEL_FOR, CHATTER, keyOf, ME, message, seedMessages } from './data/chat'
 import { seed } from './data/seed'
 import { EVENT_ID, toLatLon, toXZ, zoneById, ZONES } from './data/venue'
+import { uuid } from './uuid'
 
 export type NetworkState = 'hub_online' | 'hub_lost' | 'stale'
 export type Layer = 'crowd' | 'staff' | 'mesh' | 'incidents'
@@ -60,7 +61,7 @@ export type Action =
   | { type: 'toggle_priority'; value: Priority }
   | { type: 'toggle_layer'; value: Layer }
   | { type: 'dispatch'; incidentId: string; staffId: string; override: boolean }
-  | { type: 'set_status'; incidentId: string; status: IncidentStatus }
+  | { type: 'set_status'; incidentId: string; status: IncidentStatus; reason?: string }
   | { type: 'ack_alert'; incidentId: string }
   | { type: 'create_incident'; category: Category; priority: Priority; zoneId: string; description: string }
   | { type: 'set_network'; value: NetworkState }
@@ -175,12 +176,12 @@ export function reducer(s: State, a: Action): State {
       let staff = s.staff
       if ((a.status === 'resolved' || a.status === 'cancelled') && inc.assignee_id)
         staff = s.staff.map((p) => (p.id === inc.assignee_id ? { ...p, status: 'available' as const, version: p.version + 1 } : p))
-      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
+      const label = { resolved: `Resolved · confirmed by ${SUPERVISOR}${a.reason ? ` · ${a.reason}` : ''}`, escalated: `Escalated by ${SUPERVISOR}`, cancelled: `Cancelled by ${SUPERVISOR}`, reviewed: `Classification reviewed by ${SUPERVISOR}` }[a.status as string] ?? `Status → ${a.status}`
       return updateIncident({ ...s, staff }, inc.id, { status: a.status }, ['human', label])
     }
     case 'create_incident': {
       const z = zoneById(a.zoneId)!
-      const id = crypto.randomUUID()
+      const id = uuid()
       const inc: Incident = {
         id, event_id: EVENT_ID, category: a.category, priority: a.priority, description: a.description,
         location: { zone_id: z.id, coordinates: null, observed_at: isoAt(s.now), accuracy_m: null, source: 'manual' },
@@ -309,11 +310,11 @@ function spawn(s: State, now: number, rand: number): State {
   const a = rand * 977
   const x = z.x + Math.cos(a) * z.r * 0.6
   const zz = z.z + Math.sin(a) * z.r * 0.6
-  const id = crypto.randomUUID()
+  const id = uuid()
   const inc: Incident = {
     id, event_id: EVENT_ID, category, priority, description,
     location: { zone_id: z.id, coordinates: toLatLon(x, zz), observed_at: isoAt(now), accuracy_m: 10, source: 'gps' },
-    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: crypto.randomUUID(),
+    status: 'reported', reporter_id: s.staff[s.spawned % s.staff.length].id, assignee_id: null, source_message_id: uuid(),
     created_at: isoAt(now), updated_at: isoAt(now), version: 1,
   }
   const hops = 1 + (s.spawned % 3)
