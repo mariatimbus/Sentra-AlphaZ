@@ -241,6 +241,8 @@ public static class Api
             {
                 entries = rows.Select(r => new { seq = r.Seq, envelope = System.Text.Json.Nodes.JsonNode.Parse(r.EnvelopeJson) }),
                 next_after = rows.Count > 0 ? rows[^1].Seq : cursor,
+                // newest seq the hub has; below the gateway's cursor means the hub database was reset: start again from 0
+                latest_seq = await db.Outbox.Where(o => o.EventId == event_id).MaxAsync(o => (long?)o.Seq) ?? 0,
             });
         }).AllowAnonymous();
         app.MapGet("/api/gateway/hub-key", (HubSigner s) => Ok(new { key_id = HubSigner.KeyId, algorithm = "ECDSA-P256-SHA256", signature_format = "der-base64url", public_key_pem = s.PublicKeyPem }))

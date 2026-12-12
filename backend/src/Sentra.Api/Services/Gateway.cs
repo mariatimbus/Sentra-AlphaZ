@@ -98,7 +98,16 @@ public class Gateway(SentraDb db, Incidents incidents, Notifier notify, AiQueue 
                     if ((e.ChannelId is null) == (e.RecipientId is null)) return ("rejected", "need_exactly_one_of_channel_or_recipient");
                     var p = Parse<MessagePayload>(e.Payload);
                     if (string.IsNullOrWhiteSpace(p.Body) || p.Body.Length > 2000) return ("rejected", "bad_body");
-                    if (e.ChannelId is { } ch && !await db.Channels.AnyAsync(c => c.Id == ch && c.EventId == e.EventId)) return ("rejected", "unknown_channel");
+                    if (e.ChannelId is { } ch)
+                    {
+                        // same channel rules as POST /api/messages; on the phone, supervisor-type roles stand in for the console's admin
+                        var c = await db.Channels.FirstOrDefaultAsync(x => x.Id == ch && x.EventId == e.EventId);
+                        if (c is null) return ("rejected", "unknown_channel");
+                        var lead = sender.Roles.Any(r => r is "supervisor" or "commander" or "administrator");
+                        if (!Access.CanRead(c, sender, lead)) return ("rejected", "not_a_channel_member");
+                        if (c.Name == "announcements" && !lead) return ("rejected", "announcements_are_for_supervisors");
+                    }
+                    else if (!await db.Staff.AnyAsync(s => s.Id == e.RecipientId && s.EventId == e.EventId)) return ("rejected", "unknown_recipient");
                     var m = new Message { Id = e.MessageId, EventId = e.EventId, SenderId = e.SenderId, ChannelId = e.ChannelId, RecipientId = e.RecipientId, Body = p.Body.Trim(),
                         Priority = priority, CreatedAt = created, ExpiresAt = expires, DeliveryState = DeliveryState.Relayed };
                     db.Messages.Add(m);

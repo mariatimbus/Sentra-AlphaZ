@@ -60,7 +60,7 @@ Headers, with the gateway's own key (the same one it uses for uplink):
 | `X-Gateway-Timestamp` | Unix seconds, within 5 minutes of the hub clock |
 | `X-Gateway-Signature` | base64url, no padding, of `HMAC-SHA256(key, "GET\n/api/gateway/outbox\n<event_id>\n<after>\n<timestamp>")` |
 
-Answer: `{"entries": [{"seq": 17, "envelope": {…}}], "next_after": 17}`, at most 100 per call, oldest first, expired entries skipped. With nothing new the hub holds the request open for `wait` seconds and answers as soon as something is queued. The gateway stores `next_after` and sends it as `after` next time, so a restart resumes where it stopped. Every gateway reads every entry; phones drop duplicates by `message_id`. A gateway skips envelopes it carried up itself.
+Answer: `{"entries": [{"seq": 17, "envelope": {…}}], "next_after": 17, "latest_seq": 17}`, at most 100 per call, oldest first, expired entries skipped. With nothing new the hub holds the request open for `wait` seconds and answers as soon as something is queued. The gateway stores `next_after` and sends it as `after` next time, so a restart resumes where it stopped. If `latest_seq` is below the gateway's cursor, the hub database was reset: the gateway starts again from 0. Every gateway reads every entry; phones drop duplicates by `message_id`. A gateway skips envelopes it carried up itself.
 
 Downlink envelopes have the uplink shape and canonical form, with `key_id: "hub"` and `authentication_tag` = base64url DER **ECDSA P-256 / SHA-256** signature by the hub. Phones verify with the public key from `GET /api/gateway/hub-key` (fetch it before the event, keep it on the phone). Phones cannot sign as the hub.
 
