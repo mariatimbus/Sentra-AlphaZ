@@ -1,0 +1,465 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T19:00:10+00:00",
+  "title": "Design System: SENTRA Command Center",
+  "extensions": {
+    "colorMeta": {
+      "night": {
+        "role": "neutral",
+        "displayName": "Night",
+        "tonalRamp": [
+          "oklch(15% 0.001 145)",
+          "oklch(25% 0.002 145)",
+          "oklch(35% 0.002 145)",
+          "oklch(48% 0.003 145)",
+          "oklch(60% 0.003 145)",
+          "oklch(72% 0.003 145)",
+          "oklch(84% 0.002 145)",
+          "oklch(95% 0.002 145)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "tonalRamp": [
+          "oklch(15% 0.002 145)",
+          "oklch(25% 0.002 145)",
+          "oklch(35% 0.003 145)",
+          "oklch(48% 0.003 145)",
+          "oklch(60% 0.004 145)",
+          "oklch(72% 0.003 145)",
+          "oklch(84% 0.003 145)",
+          "oklch(95% 0.002 145)"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Surface 2",
+        "tonalRamp": [
+          "oklch(15% 0.002 145)",
+          "oklch(25% 0.003 145)",
+          "oklch(35% 0.003 145)",
+          "oklch(48% 0.004 145)",
+          "oklch(60% 0.005 145)",
+          "oklch(72% 0.004 145)",
+          "oklch(84% 0.003 145)",
+          "oklch(95% 0.003 145)"
+        ]
+      },
+      "surface-3": {
+        "role": "neutral",
+        "displayName": "Surface 3",
+        "tonalRamp": [
+          "oklch(15% 0.002 145)",
+          "oklch(25% 0.003 145)",
+          "oklch(35% 0.003 145)",
+          "oklch(48% 0.004 145)",
+          "oklch(60% 0.005 145)",
+          "oklch(72% 0.004 145)",
+          "oklch(84% 0.003 145)",
+          "oklch(95% 0.003 145)"
+        ]
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge (white 9%)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(25% 0.000 0)",
+          "oklch(35% 0.000 0)",
+          "oklch(48% 0.000 0)",
+          "oklch(60% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "edge-2": {
+        "role": "neutral",
+        "displayName": "Edge 2 (white 14%)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(25% 0.000 0)",
+          "oklch(35% 0.000 0)",
+          "oklch(48% 0.000 0)",
+          "oklch(60% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "label": {
+        "role": "neutral",
+        "displayName": "Label",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(25% 0.000 0)",
+          "oklch(35% 0.000 0)",
+          "oklch(48% 0.000 0)",
+          "oklch(60% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "label-2": {
+        "role": "neutral",
+        "displayName": "Label 2 (white 66%)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(25% 0.000 0)",
+          "oklch(35% 0.000 0)",
+          "oklch(48% 0.000 0)",
+          "oklch(60% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "label-3": {
+        "role": "neutral",
+        "displayName": "Label 3 (white 48%)",
+        "tonalRamp": [
+          "oklch(15% 0.000 0)",
+          "oklch(25% 0.000 0)",
+          "oklch(35% 0.000 0)",
+          "oklch(48% 0.000 0)",
+          "oklch(60% 0.000 0)",
+          "oklch(72% 0.000 0)",
+          "oklch(84% 0.000 0)",
+          "oklch(95% 0.000 0)"
+        ]
+      },
+      "acid-green": {
+        "role": "primary",
+        "displayName": "Acid Green",
+        "tonalRamp": [
+          "oklch(15% 0.116 142.5)",
+          "oklch(25% 0.155 142.5)",
+          "oklch(35% 0.193 142.5)",
+          "oklch(48% 0.244 142.5)",
+          "oklch(60% 0.290 142.5)",
+          "oklch(72% 0.244 142.5)",
+          "oklch(84% 0.197 142.5)",
+          "oklch(95% 0.155 142.5)"
+        ]
+      },
+      "acid-green-hover": {
+        "role": "primary",
+        "displayName": "Acid Green Hover",
+        "tonalRamp": [
+          "oklch(15% 0.108 142.5)",
+          "oklch(25% 0.144 142.5)",
+          "oklch(35% 0.180 142.5)",
+          "oklch(48% 0.227 142.5)",
+          "oklch(60% 0.270 142.5)",
+          "oklch(72% 0.227 142.5)",
+          "oklch(84% 0.184 142.5)",
+          "oklch(95% 0.144 142.5)"
+        ]
+      },
+      "ai-magenta": {
+        "role": "secondary",
+        "displayName": "AI Magenta",
+        "tonalRamp": [
+          "oklch(15% 0.100 318)",
+          "oklch(25% 0.133 318)",
+          "oklch(35% 0.167 318)",
+          "oklch(48% 0.210 318)",
+          "oklch(60% 0.250 318)",
+          "oklch(72% 0.210 318)",
+          "oklch(84% 0.170 318)",
+          "oklch(95% 0.133 318)"
+        ]
+      },
+      "warning-gold": {
+        "role": "tertiary",
+        "displayName": "Warning Gold",
+        "tonalRamp": [
+          "oklch(15% 0.060 82)",
+          "oklch(25% 0.080 82)",
+          "oklch(35% 0.100 82)",
+          "oklch(48% 0.126 82)",
+          "oklch(60% 0.150 82)",
+          "oklch(72% 0.126 82)",
+          "oklch(84% 0.102 82)",
+          "oklch(95% 0.080 82)"
+        ]
+      },
+      "critical-red": {
+        "role": "tertiary",
+        "displayName": "Critical Red",
+        "tonalRamp": [
+          "oklch(15% 0.088 28)",
+          "oklch(25% 0.117 28)",
+          "oklch(35% 0.147 28)",
+          "oklch(48% 0.185 28)",
+          "oklch(60% 0.220 28)",
+          "oklch(72% 0.185 28)",
+          "oklch(84% 0.150 28)",
+          "oklch(95% 0.117 28)"
+        ]
+      },
+      "unknown-grey": {
+        "role": "neutral",
+        "displayName": "Unknown Grey",
+        "tonalRamp": [
+          "oklch(15% 0.004 145)",
+          "oklch(25% 0.005 145)",
+          "oklch(35% 0.007 145)",
+          "oklch(48% 0.008 145)",
+          "oklch(60% 0.010 145)",
+          "oklch(72% 0.008 145)",
+          "oklch(84% 0.007 145)",
+          "oklch(95% 0.005 145)"
+        ]
+      },
+      "priority-normal": {
+        "role": "neutral",
+        "displayName": "Priority Normal",
+        "tonalRamp": [
+          "oklch(15% 0.002 145)",
+          "oklch(25% 0.003 145)",
+          "oklch(35% 0.004 145)",
+          "oklch(48% 0.005 145)",
+          "oklch(60% 0.006 145)",
+          "oklch(72% 0.005 145)",
+          "oklch(84% 0.004 145)",
+          "oklch(95% 0.003 145)"
+        ]
+      },
+      "priority-low": {
+        "role": "neutral",
+        "displayName": "Priority Low",
+        "tonalRamp": [
+          "oklch(15% 0.003 145)",
+          "oklch(25% 0.004 145)",
+          "oklch(35% 0.005 145)",
+          "oklch(48% 0.007 145)",
+          "oklch(60% 0.008 145)",
+          "oklch(72% 0.007 145)",
+          "oklch(84% 0.005 145)",
+          "oklch(95% 0.004 145)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Selected incident title and brand mark; uppercase Anton."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "KPI numbers and popover titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings, tags and severity pills; uppercase Anton 13-17px."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descriptions and AI reasoning, max 60ch."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Buttons, chips, list text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Simulation badge and small uppercase status words."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Timestamps, clock, percentages, versions."
+      }
+    },
+    "shadows": [
+      {
+        "name": "bevel-lift",
+        "value": "inset 0 1px 0 #ffffff21, inset 0 -1px 0 #00000080, 0 1px 2px #0000008c, 0 18px 40px -22px #000",
+        "purpose": "Depth token for floating popovers, extended with 0 24px 60px -10px #000."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 2px #000, 0 0 0 4px #00ff00",
+        "purpose": "Global focus-visible treatment."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "House ease for all state transitions (0.2s) and entrances."
+      },
+      {
+        "name": "pop",
+        "value": "0.25-0.3s ease; from opacity 0, translateY(-6px) scale(.98)",
+        "purpose": "Popover and detail panel entrance."
+      },
+      {
+        "name": "marquee",
+        "value": "70s linear infinite",
+        "purpose": "Ticker band scroll; disabled under reduced motion."
+      },
+      {
+        "name": "blink",
+        "value": "1s steps(2) infinite",
+        "purpose": "Critical alert icon only."
+      },
+      {
+        "name": "bar-fill",
+        "value": "width .8s ease",
+        "purpose": "Crowd load bars."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "1280px"
+      },
+      {
+        "name": "stacked",
+        "value": "1000px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default pill action button with leading icon.",
+      "html": "<button class=\"ds-btn\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 5v14M5 12h14\"/></svg>Add note</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid #ffffff24;background:#161816;color:#fff;font:600 12px Montserrat,system-ui,sans-serif;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1),border-color .2s cubic-bezier(.16,1,.3,1),transform .2s cubic-bezier(.16,1,.3,1)}.ds-btn:hover{border-color:#ffffff7a;background:#232523}.ds-btn:active{transform:translateY(1px)}.ds-btn:focus-visible{outline:none;box-shadow:0 0 0 2px #000,0 0 0 4px #00ff00}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Acid green call to action, e.g. Report incident, Accept.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 5v14M5 12h14\"/></svg>Report incident</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid #00ff00;background:#00ff00;color:#000;font:600 12px Montserrat,system-ui,sans-serif;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1)}.ds-btn-primary:hover{background:#56ff50;border-color:#56ff50}.ds-btn-primary:active{transform:translateY(1px)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 2px #000,0 0 0 4px #00ff00}"
+    },
+    {
+      "name": "Acknowledge Button",
+      "kind": "button",
+      "refersTo": "button-ack",
+      "description": "White pill that turns green on hover; acknowledges alerts.",
+      "html": "<button class=\"ds-btn-ack\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M20 6 9 17l-5-5\"/></svg>Ack</button>",
+      "css": ".ds-btn-ack{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;border:1px solid #fff;background:#fff;color:#000;font:600 12px Montserrat,system-ui,sans-serif;cursor:pointer;transition:background .2s cubic-bezier(.16,1,.3,1)}.ds-btn-ack:hover{background:#00ff00;border-color:#00ff00}.ds-btn-ack:focus-visible{outline:none;box-shadow:0 0 0 2px #000,0 0 0 4px #00ff00}"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Department and severity filters; inverts to white when on.",
+      "html": "<div style=\"display:flex;gap:6px\"><button class=\"ds-chip ds-chip-on\"><i class=\"ds-dot\" style=\"background:#ff453a\"></i>Critical</button><button class=\"ds-chip\"><i class=\"ds-dot\" style=\"background:#ffc94d\"></i>Urgent</button></div>",
+      "css": ".ds-chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:999px;border:1px solid #ffffff24;background:transparent;color:#ffffffa8;font:600 12px Montserrat,system-ui,sans-serif;cursor:pointer;transition:all .2s cubic-bezier(.16,1,.3,1)}.ds-chip:hover{color:#fff;border-color:#ffffff7a}.ds-chip-on{background:#fff;color:#000;border-color:#fff}.ds-chip:focus-visible{outline:none;box-shadow:0 0 0 2px #000,0 0 0 4px #00ff00}.ds-dot{width:8px;height:8px;border-radius:50%}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Night-filled field with stacked label.",
+      "html": "<label class=\"ds-label\">Note<input class=\"ds-input\" type=\"text\" placeholder=\"What did you see?\"></label>",
+      "css": ".ds-label{display:flex;flex-direction:column;gap:6px;font:600 11.5px Montserrat,system-ui,sans-serif;color:#ffffffa8}.ds-input{width:100%;background:#050505;color:#fff;border:1px solid #ffffff24;border-radius:8px;padding:8px 10px;font:500 13px Montserrat,system-ui,sans-serif}.ds-input:hover{border-color:#ffffff7a}.ds-input::placeholder{color:#ffffff7a}.ds-input:focus-visible{outline:none;box-shadow:0 0 0 2px #000,0 0 0 4px #00ff00}"
+    },
+    {
+      "name": "Ticker Band",
+      "kind": "nav",
+      "refersTo": "ticker",
+      "description": "Full-bleed acid green marquee of live events; gold when stale, red when hub lost.",
+      "html": "<div class=\"ds-ticker\"><div class=\"ds-ticker-track\"><span>20:57:34 Security Andrei S. on site</span><span>Medical report relayed over mesh · 1 hop</span><span>20:57:34 Security Andrei S. on site</span><span>Medical report relayed over mesh · 1 hop</span></div></div>",
+      "css": ".ds-ticker{height:34px;background:#00ff00;color:#000;overflow:hidden;display:flex;align-items:center}.ds-ticker-track{display:flex;white-space:nowrap;animation:ds-marquee 20s linear infinite}.ds-ticker-track span{padding:0 28px;font:700 11.5px Montserrat,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.03em}@keyframes ds-marquee{to{transform:translateX(-50%)}}@media (prefers-reduced-motion:reduce){.ds-ticker-track{animation:none}}"
+    },
+    {
+      "name": "Status and Severity Pills",
+      "kind": "chip",
+      "refersTo": "severity-pill",
+      "description": "Solid severity pill in Anton plus outlined status tag.",
+      "html": "<div style=\"display:flex;gap:8px;align-items:center;background:#0c0d0c;padding:12px\"><span class=\"ds-sev\" style=\"background:#ff453a\">Critical</span><span class=\"ds-status ds-status-gold\">Reported</span><span class=\"ds-status ds-status-green\">Assigned</span></div>",
+      "css": ".ds-sev{font:400 13px Anton,Impact,'Arial Narrow',sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:3px 10px;border-radius:999px;color:#000}.ds-status{font:700 10.5px Montserrat,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid #ffffff24;color:#ffffffa8}.ds-status-gold{color:#ffc94d;border-color:#ffc94d66}.ds-status-green{color:#00ff00;border-color:#00ff0059}"
+    },
+    {
+      "name": "AI Commander Card",
+      "kind": "card",
+      "refersTo": "ai-card",
+      "description": "Magenta-tinted container for AI proposals with uncertainty and missing info.",
+      "html": "<div class=\"ds-ai\"><h4>AI Commander</h4><p class=\"ds-ai-line\">Suggests <b>Medical · Critical</b> → medical</p><p class=\"ds-ai-why\">Keywords match the critical medical rule.</p><p class=\"ds-ai-miss\">Missing: breathing status. Ask the reporter.</p></div>",
+      "css": ".ds-ai{padding:12px 14px;border-radius:12px;background:#e24cf80d;border:1px solid #e24cf84d;display:grid;gap:6px;color:#fff;font:500 13px/1.45 Montserrat,system-ui,sans-serif}.ds-ai h4{margin:0;font:400 14px Anton,Impact,'Arial Narrow',sans-serif;letter-spacing:.05em;text-transform:uppercase;color:#e24cf8}.ds-ai p{margin:0}.ds-ai-why{font-size:12px;color:#ffffffa8}.ds-ai-miss{font-size:12px;color:#ffc94d}"
+    },
+    {
+      "name": "Incident Queue Row",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "54px queue row: title, severity, status pill, mono time.",
+      "html": "<div class=\"ds-q is-sel\"><div class=\"ds-q-main\"><b>Medical · Main Stage field</b><div class=\"ds-q-sub\"><span class=\"ds-sw\"><i style=\"background:#ff453a\"></i>Critical</span><time>1 min ago</time></div></div></div>",
+      "css": ".ds-q{display:flex;align-items:center;height:54px;padding:0 10px;border-radius:10px;border:1px solid transparent;background:#0c0d0c;color:#fff;font-family:Montserrat,system-ui,sans-serif;transition:background .2s cubic-bezier(.16,1,.3,1);width:320px}.ds-q:hover,.ds-q.is-sel{background:#161816}.ds-q.is-sel{border-color:#ffffff24}.ds-q-main{display:grid;gap:4px;flex:1}.ds-q-main b{font-size:12.5px}.ds-q-sub{display:flex;align-items:center;gap:8px;font-size:11px;color:#ffffffa8}.ds-sw{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:#fff}.ds-sw i{width:8px;height:8px;border-radius:50%}.ds-q-sub time{margin-left:auto;font:10.5px 'JetBrains Mono',ui-monospace,monospace;color:#ffffff7a}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Festival After Dark",
+    "overview": "The command center wears the Beach Please festival's own night identity so staff recognise it as theirs: a near-black, film-grained ground, acid green that reads as \"live\", and a condensed poster face shouting the few words that matter. It deliberately refuses the generic blue ops dashboard. Everything sits on one dark plane; hierarchy comes from luminance steps, signal color, and the jump between a heavy condensed display face and a quiet geometric UI face.\n\nDensity is high and operational: a fixed three-column shell (rail, 3D map, panel) under a top bar and a scrolling green ticker band, with nothing scrolling the page itself on desktop. Color is a signal language, not decoration. Green means live, available, or focused; magenta means the AI is speaking; gold warns; red is critical. Unknown has its own grey and is never painted healthy.\n\nThe 3D map is the stage. Zones extrude by crowd load, stage light beams sweep in green and magenta with additive blending, incident beacons pulse, and mesh packets travel the relay lines. HUD chrome floats over it on translucent, blurred surfaces.",
+    "keyCharacteristics": [
+      "Near-black grain ground (#050505 with a 14% overlay noise layer) and three tonal surface steps.",
+      "White hairline edges at 9% and 14% alpha instead of grey borders.",
+      "Four signal colors with fixed meanings; status always paired with a word or shape.",
+      "Anton (stand-in for the site's licensed display face) in uppercase for names, titles and numbers; Montserrat for all UI; JetBrains Mono for timestamps, coordinates and versions.",
+      "Pills everywhere interactive or stateful; rounded rectangles for containers.",
+      "A full-bleed scrolling ticker band that changes color with network health."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Each signal color means one thing everywhere, in the DOM and in the 3D scene alike (both read from the same palette). Never use green, magenta, gold or red decoratively.",
+        "section": "colors"
+      },
+      {
+        "name": "The Unknown Is Not Healthy Rule",
+        "body": "Missing data renders in unknown-grey with a word, never in green and never as an empty bar.",
+        "section": "colors"
+      },
+      {
+        "name": "The Black On Signal Rule",
+        "body": "Text on any solid signal fill (ticker, primary button, severity pill, beacon tag, escalated status) is night black, not white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Shout Sparingly Rule",
+        "body": "Anton is uppercase and only carries names, titles and numbers. Sentences are always Montserrat.",
+        "section": "typography"
+      },
+      {
+        "name": "The Data Is Mono Rule",
+        "body": "Times, coordinates, percentages and versions use JetBrains Mono with tabular numerals.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Shell Rule",
+        "body": "Panels, rows and cards are flat. A drop shadow is reserved for things that float above the shell (popovers).",
+        "section": "elevation"
+      },
+      {
+        "name": "The Grain Is Always On Rule",
+        "body": "The fixed film-grain overlay (fractal noise at 14%, overlay blend) sits over the whole UI, as on the festival site.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every color from the shared palette (index.css custom properties and theme.ts) so the DOM and the 3D scene agree.",
+      "**Do** pair every status color with a word, number or shape (dot, diamond, triangle).",
+      "**Do** put black text on solid signal fills and white or label-2 text on surfaces.",
+      "**Do** set times, coordinates and percentages in JetBrains Mono with tabular numerals.",
+      "**Do** make interactive and stateful elements full pills, and containers 8-14px rounded rectangles.",
+      "**Do** label simulated data with the magenta simulation badge or SIM tag.",
+      "**Do** respect reduced motion: the ticker stops and animations collapse to instant."
+    ],
+    "donts": [
+      "**Don't** paint unknown or missing data green; use unknown-grey with a word.",
+      "**Don't** use magenta for anything that is not AI output, simulation or the mesh.",
+      "**Don't** set sentences or body copy in Anton.",
+      "**Don't** introduce a blue or a light theme; the world is night-only.",
+      "**Don't** add drop shadows to panels, rows or cards."
+    ]
+  }
+}
