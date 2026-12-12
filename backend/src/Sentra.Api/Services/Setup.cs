@@ -70,6 +70,13 @@ public static class DemoSeed
             ("Irina H. · L3", "logistics", ["electrical"], StaffStatus.OffDuty, "HQ", "technical"),
             ("Ana Z. · Sup", "supervisor", ["incident_command"], StaffStatus.Available, "HQ", "security"),
             ("George K. · S6", "security_responder", ["crowd_control"], StaffStatus.OfflineUnknown, "CAMP", "security"),
+            ("Matei P. · Stage", "stage_manager", [], StaffStatus.Available, "MAIN", "technical"),
+            ("Sara L. · Sound", "sound_engineer", [], StaffStatus.Available, "MAIN", "technical"),
+            ("Victor M. · Lights", "lighting_operator", [], StaffStatus.Available, "MAIN", "technical"),
+            ("Oana D. · Screens", "screen_operator", [], StaffStatus.Available, "MAIN", "technical"),
+            ("Ilinca R. · Safety", "safety_officer", [], StaffStatus.Available, "HQ", "fire_safety"),
+            ("Dragos N. · Sec chief", "security_chief", ["crowd_control"], StaffStatus.Available, "HQ", "security"),
+            ("Carmen S. · Commander", "commander", ["incident_command"], StaffStatus.Available, "HQ", "security"),
         ];
         for (var n = 0; n < staff.Length; n++)
         {
