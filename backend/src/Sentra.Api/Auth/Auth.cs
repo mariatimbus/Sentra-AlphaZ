@@ -117,13 +117,32 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     public async Task<Staff?> StaffIn(Guid eventId)
     {
         var id = Id;
+        var demo = cfg.GetValue("Sentra:Demo", false);
+        // simulation tools (backend/sim) act as the demo supervisor but never take the link a real login needs
+        if (P.FindFirstValue("iss") == SupabaseAuth.SimulationIssuer)
+            return demo ? (await db.Staff.Where(x => x.EventId == eventId).ToListAsync()).FirstOrDefault(x => x.Roles.Contains("supervisor")) : null;
         var s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == id);
         if (s is not null || Email is not { } email) return s;
         var lower = email.ToLowerInvariant();
         s = await db.Staff.FirstOrDefaultAsync(x => x.EventId == eventId && x.UserId == null && x.Email == lower);
-        // demo only: the demo staff have no emails, so the first admin to sign in becomes the demo supervisor
-        if (s is null && IsAdmin && cfg.GetValue("Sentra:Demo", false))
-            s = (await db.Staff.Where(x => x.EventId == eventId && x.UserId == null).ToListAsync()).FirstOrDefault(x => x.Roles.Contains("supervisor"));
+        // demo only: the demo staff have no emails, so the first admin to sign in becomes the demo supervisor,
+        // and every further admin gets a supervisor record of their own (one console each)
+        if (s is null && IsAdmin && demo)
+        {
+            var all = await db.Staff.Where(x => x.EventId == eventId).ToListAsync();
+            s = all.FirstOrDefault(x => x.UserId == null && x.Roles.Contains("supervisor"));
+            if (s is null && all.FirstOrDefault(x => x.Roles.Contains("supervisor")) is { } template)
+            {
+                s = new Staff
+                {
+                    Id = Guid.NewGuid(), EventId = eventId, DisplayName = $"{lower.Split('@')[0]} · Sup", Roles = ["supervisor"], Qualifications = ["incident_command"],
+                    Status = StaffStatus.Available, Department = template.Department, Email = lower,
+                    Location = new Location { ZoneId = template.Location.ZoneId, Latitude = template.Location.Latitude, Longitude = template.Location.Longitude,
+                        ObservedAt = DateTime.UtcNow, Source = LocationSource.Manual },
+                };
+                db.Staff.Add(s);
+            }
+        }
         if (s is null) return null;
         s.UserId = id;
         await db.SaveChangesAsync();
