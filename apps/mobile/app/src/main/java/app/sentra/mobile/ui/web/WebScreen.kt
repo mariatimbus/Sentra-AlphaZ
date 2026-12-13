@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -67,7 +68,9 @@ fun WebScreen(app: SentraApp, state: WebUiState, onSettings: () -> Unit) {
         state.onChange = { webView.post { webView.evaluateJavascript("window.__sentraRefresh&&window.__sentraRefresh()", null) } }
         onDispose { state.onChange = null }
     }
-    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize().systemBarsPadding())
+    // edge-to-edge: Android nu mai micșorează fereastra pentru tastatură (adjustResize nu ajunge), deci lăsăm noi loc
+    // pentru ea; altfel tastatura acoperă caseta de text din chat
+    AndroidView(factory = { webView }, modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding())
 }
 
 /** Servește /assets/webui/… din assets-urile APK-ului; orice altă cerere e refuzată (interfața merge complet offline). */
