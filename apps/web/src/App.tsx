@@ -82,7 +82,7 @@ export default function App() {
     <Store.Provider value={{ s, d }}>
       <div className={`app net-${s.network} view-${view}`}>
         <TopBar view={view} onView={setView} />
-        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} redOpen={s.redCards.some((c) => c.status === 'raised')} />
+        <Rail place={view === 'admin' ? `admin:${adminTab}` : view} onGo={go} admin={admin} guest={!!guest} />
         <main className="stage"><VenueMap active={view === 'map' && !emergency && hash !== '#red-card'} /><Chat active={view === 'chat'} />{(admin || guest) && <Admin active={view === 'admin'} tab={adminTab} onTab={setAdminTab} onShowOnMap={() => setView('map')} />}{!guest && <><Wristbands active={view === 'nfc'} /><TransmissionPanel active={view === 'transmit'} /></>}</main>
         <aside ref={panel} className={`panel${sheet ? ' is-up' : ''}${s.selectedIncident ? ' has-sel' : ''}`} aria-label="Incidents">
           <button className="sheet-handle" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
