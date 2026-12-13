@@ -18,10 +18,22 @@ import java.time.Instant
 
 /** Ce s-a întâmplat cu o înregistrare de downlink. */
 sealed interface DownlinkResult {
+    /** Poate reuși la o nouă încercare: cursorul nu trece de el, ca envelope-ul să fie cerut din nou. */
+    val retry: Boolean get() = false
+
     data class NewAssignment(val incidentId: String, val description: String) : DownlinkResult
     data class IncidentChanged(val incidentId: String, val status: String) : DownlinkResult
     data object Message : DownlinkResult
-    data class Ignored(val reason: String) : DownlinkResult
+    data class Ignored(val reason: String) : DownlinkResult {
+        // fără cheie încă sau ajuns stricat/incomplet: nu e vina hub-ului, vine din nou.
+        // O semnătură greșită, un mesaj expirat sau pentru altcineva sunt definitive.
+        override val retry: Boolean get() = reason == NO_HUB_KEY || reason.startsWith(BAD_RECORD)
+    }
+
+    companion object {
+        const val NO_HUB_KEY = "no_hub_key"
+        const val BAD_RECORD = "bad_record"
+    }
 }
 
 /**
@@ -46,17 +58,62 @@ class DownlinkProcessor(
 
     private val lock = Mutex()
 
+    /** Primul seq care trebuie primit din nou; cât e setat, cursorul nu trece de el. */
+    private var pendingFrom: Long? = null
+    private val failures = HashMap<Long, Int>()
+    private var stalls = 0
+
     /** record = {"seq", "envelope"}, exact ce trimite gateway-ul pe `downlink` sau hub-ul în `entries`. */
     suspend fun process(record: JSONObject): DownlinkResult = lock.withLock {
         val seq = record.optLong("seq", -1)
         val result = runCatching { handle(Envelope.fromJson(record.getJSONObject("envelope"))) }
-            .getOrElse { DownlinkResult.Ignored("bad_record: ${it.message}") }
-        if (seq > cursor.get()) cursor.set(seq)
+            .getOrElse { DownlinkResult.Ignored("${DownlinkResult.BAD_RECORD}: ${it.message}") }
+        track(seq, result)
         result
     }
 
+    /** Envelope ajuns incomplet (cadru BLE pierdut sau JSON stricat): trebuie cerut din nou. */
+    suspend fun lost(seq: Long) = lock.withLock { track(seq, DownlinkResult.Ignored(DownlinkResult.BAD_RECORD)) }
+
+    /**
+     * Gateway-ul a terminat de trimis tot până la `seq`. Întoarce false dacă ceva n-a reușit și trebuie cerut din nou
+     * de la cursor; atunci cursorul rămâne pe loc, ca nimic să nu fie sărit.
+     */
+    suspend fun caughtUp(seq: Long): Boolean = lock.withLock {
+        if (pendingFrom != null) {
+            // fără cheie așteptăm oricât; altfel, dacă envelope-ul nu mai vine (ieșit din memoria gateway-ului), îl sărim
+            if (hubKey() == null || ++stalls < MAX_TRIES) return@withLock false
+            pendingFrom = null
+            failures.clear()
+        }
+        stalls = 0
+        if (seq > cursor.get()) cursor.set(seq)
+        true
+    }
+
+    /**
+     * Cursorul avansează doar peste envelope-uri tratate definitiv (salvate, duplicate, respinse pentru semnătură etc.).
+     * Unul stricat pe drum e reîncercat de câteva ori, apoi sărit, ca să nu blocheze tot ce vine după el.
+     */
+    private fun track(seq: Long, result: DownlinkResult) {
+        if (seq < 0) return
+        val waitingForKey = result is DownlinkResult.Ignored && result.reason == DownlinkResult.NO_HUB_KEY
+        val retry = result.retry && (waitingForKey || (failures.merge(seq, 1, Int::plus) ?: 0) < MAX_TRIES)
+        if (retry) {
+            if (pendingFrom.let { it == null || seq < it }) pendingFrom = seq
+            return
+        }
+        failures.remove(seq)
+        if (pendingFrom == seq) pendingFrom = null
+        if (pendingFrom == null && seq > cursor.get()) cursor.set(seq)
+    }
+
+    private companion object {
+        const val MAX_TRIES = 3
+    }
+
     private suspend fun handle(e: Envelope): DownlinkResult {
-        val key = hubKey() ?: return DownlinkResult.Ignored("no_hub_key")
+        val key = hubKey() ?: return DownlinkResult.Ignored(DownlinkResult.NO_HUB_KEY)
         if (!key.verifies(e)) return DownlinkResult.Ignored("bad_hub_signature")
         if (!e.eventId.equals(eventId, ignoreCase = true)) return DownlinkResult.Ignored("other_event")
         if (clock.instant().isAfter(Instant.parse(e.expiresAt))) return DownlinkResult.Ignored("expired")

@@ -2,6 +2,7 @@ package app.sentra.mobile.data.gateway
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -66,7 +67,7 @@ class BleGatewayTransport(
             }
         }
         val device = try {
-            withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) }
+            findGateway(adapter)
         } catch (e: IllegalStateException) {
             return fail(e.message ?: "scanare eșuată")
         } ?: return fail("niciun gateway SENTRA în apropiere")
@@ -110,9 +111,10 @@ class BleGatewayTransport(
      * Mutex-ul e ținut doar la pornire; apoi send() trimite prin aceeași conexiune.
      */
     suspend fun listen(
-        after: Long,
-        onEnvelope: suspend (String) -> Unit,
-        onCursor: (Long) -> Unit,
+        after: () -> Long,
+        onEnvelope: suspend (seq: Long, json: String) -> Unit,
+        onLost: suspend (seq: Long) -> Unit,
+        onDone: suspend (seq: Long) -> Boolean,
         needHubKey: () -> Boolean = { false },
         onHubKey: (String) -> Unit = {},
         onConnected: (String) -> Unit = {},
@@ -120,40 +122,55 @@ class BleGatewayTransport(
         if (!hasPermissions(context)) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return
-        val device = runCatching { withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) } }.getOrNull()
-            ?: return
+        val device = runCatching { findGateway(adapter) }.getOrNull() ?: return
         val session = mutex.withLock { runCatching { connect(device) }.getOrNull() } ?: return
         try {
             mutex.withLock {
                 val mtu = session.requestMtu(517)
                 session.subscribe(BleGateway.RESULT)
                 session.subscribe(BleGateway.DOWNLINK)
-                val request = ByteBuffer.allocate(6).putInt(after.toInt()).putShort((mtu - 3).toShort()).array()
-                session.write(BleGateway.DOWNLINK, request)
+                // cheia înaintea cererii, ca primele envelope-uri să poată fi verificate
                 if (needHubKey()) runCatching { session.read(BleGateway.HUB_KEY) }.getOrNull()
                     ?.toString(Charsets.UTF_8)?.takeIf { it.contains("BEGIN PUBLIC KEY") }?.let(onHubKey)
+                session.write(BleGateway.DOWNLINK, downlinkRequest(after(), mtu))
                 liveMtu = mtu
                 live = session
             }
             onConnected(device.name ?: "gateway")
             val buffer = ByteArrayOutputStream()
             var expected = 0
+            var current = -1L // seq-ul envelope-ului pe care îl adunăm
+            var lastLost = -1L // restul cadrelor unui envelope pierdut nu-l mai raportează o dată
+            suspend fun lost(seq: Long) { if (seq != lastLost) { lastLost = seq; onLost(seq) } }
             while (true) {
                 val f = session.downFrames.receive() // aruncă excepție când conexiunea se închide
                 if (f.size < 6) continue
                 val seq = ByteBuffer.wrap(f, 0, 4).int.toLong() and 0xFFFFFFFFL
                 val index = f[4].toInt() and 0xFF
                 val count = f[5].toInt() and 0xFF
-                if (count == 0) { onCursor(seq); continue } // „gata”: tot ce e până la seq a ajuns
-                if (index != expected) { // cadru pierdut: renunțăm la envelope-ul ăsta, vine din nou la reconectare
+                if (expected > 0 && (count == 0 || seq != current || index != expected)) {
+                    lost(current) // cadru pierdut: envelope-ul trebuie cerut din nou
                     buffer.reset()
                     expected = 0
-                    if (index != 0) continue
                 }
+                if (count == 0) { // „gata”: dacă ceva n-a mers, cerem din nou de la cursor
+                    lastLost = -1L
+                    if (!onDone(seq)) {
+                        delay(REPULL_DELAY_MS)
+                        mutex.withLock {
+                            if (needHubKey()) runCatching { session.read(BleGateway.HUB_KEY) }.getOrNull()
+                                ?.toString(Charsets.UTF_8)?.takeIf { it.contains("BEGIN PUBLIC KEY") }?.let(onHubKey)
+                            session.write(BleGateway.DOWNLINK, downlinkRequest(after(), liveMtu))
+                        }
+                    }
+                    continue
+                }
+                if (index != 0 && expected == 0) { lost(seq); continue }
+                current = seq
                 buffer.write(f, 6, f.size - 6)
                 expected++
                 if (expected == count) {
-                    onEnvelope(buffer.toString(Charsets.UTF_8.name()))
+                    onEnvelope(seq, buffer.toString(Charsets.UTF_8.name()))
                     buffer.reset()
                     expected = 0
                 }
@@ -165,6 +182,9 @@ class BleGatewayTransport(
             session.close()
         }
     }
+
+    private fun downlinkRequest(after: Long, mtu: Int): ByteArray =
+        ByteBuffer.allocate(6).putInt(after.toInt()).putShort((mtu - 3).toShort()).array()
 
     /** Pi 3 (Wi-Fi și BLE pe același radio) mai pierde cererea de conexiune: status 133. Reîncercăm de câteva ori. */
     private suspend fun connect(device: BluetoothDevice): GattSession {
@@ -186,6 +206,23 @@ class BleGatewayTransport(
     private fun fail(text: String): SendOutcome {
         status.report(text, ok = false)
         return SendOutcome.Retry(text)
+    }
+
+    private val known = context.getSharedPreferences("ble_gateway", Context.MODE_PRIVATE)
+
+    /**
+     * Întâi un gateway deja conectat la telefon: Samsung nu-l mai arată în scanare cât legătura e sus, iar fără asta
+     * downlink-ul nu se mai reconecta niciodată după ce sesiunea cădea. Apoi scanare. Siguranța nu depinde de asta:
+     * open() cere serviciul SENTRA, envelope-urile în sus sunt semnate, cele în jos verificate cu cheia hub-ului.
+     */
+    private suspend fun findGateway(adapter: BluetoothAdapter): BluetoothDevice? {
+        val last = known.getString("address", null)
+        context.getSystemService(BluetoothManager::class.java)?.getConnectedDevices(BluetoothProfile.GATT)
+            ?.firstOrNull { it.address == last || it.name?.startsWith(GATEWAY_NAME_PREFIX) == true }
+            ?.let { return it }
+        val found = withTimeoutOrNull(SCAN_TIMEOUT_MS) { scan(adapter.bluetoothLeScanner) } ?: return null
+        known.edit().putString("address", found.address).apply()
+        return found
     }
 
     private suspend fun scan(scanner: android.bluetooth.le.BluetoothLeScanner): BluetoothDevice =
@@ -353,6 +390,8 @@ class BleGatewayTransport(
 
     companion object {
         private const val SCAN_TIMEOUT_MS = 8_000L
+        private const val GATEWAY_NAME_PREFIX = "SENTRA-GW"
+        private const val REPULL_DELAY_MS = 3_000L
         private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val OP_TIMEOUT_MS = 5_000L
         private const val RESULT_TIMEOUT_MS = 10_000L
