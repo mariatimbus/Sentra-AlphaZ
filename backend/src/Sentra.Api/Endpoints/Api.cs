@@ -39,7 +39,7 @@ public static class Api
             var channels = await db.Channels.Where(c => c.EventId == id).OrderBy(c => c.Name).ToListAsync();
             return Ok(new EventDto(e.Id, e.Name, e.Venue, e.CreatedAt, e.CriticalEscalationSeconds, e.UrgentEscalationSeconds, e.AckTimeoutSeconds, e.StaleLocationSeconds,
                 await db.Zones.Where(z => z.EventId == id).Select(z => z.Dto()).ToListAsync(),
-                channels.Where(c => Access.CanRead(c, staff, me.IsAdmin)).Select(c => c.Dto()).ToList()));
+                channels.Where(c => Access.CanRead(c, staff, me.IsAdmin, me.IsGuest)).Select(c => c.Dto()).ToList()));
         });
         api.MapPost("/events", async (EventCreate r, SentraDb db, TimeProvider c) =>
         {
@@ -164,12 +164,12 @@ public static class Api
             if (!await me.CanAccess(event_id)) return NoAccess;
             var staff = await me.StaffIn(event_id);
             var all = await db.Channels.Where(c => c.EventId == event_id).OrderBy(c => c.Name).ToListAsync();
-            return Ok(all.Where(c => Access.CanRead(c, staff, me.IsAdmin)).Select(c => c.Dto()));
+            return Ok(all.Where(c => Access.CanRead(c, staff, me.IsAdmin, me.IsGuest)).Select(c => c.Dto()));
         });
         api.MapGet("/channels/{id:guid}/messages", async (Guid id, int? limit, SentraDb db, CurrentUser me) =>
         {
             if (await db.Channels.FindAsync(id) is not { } ch) return Http.Error(404, "not_found", "Unknown channel.");
-            if (!await me.CanAccess(ch.EventId) || !Access.CanRead(ch, await me.StaffIn(ch.EventId), me.IsAdmin)) return Http.Error(403, "forbidden", "Not a member of this channel.");
+            if (!await me.CanAccess(ch.EventId) || !Access.CanRead(ch, await me.StaffIn(ch.EventId), me.IsAdmin, me.IsGuest)) return Http.Error(403, "forbidden", "Not a member of this channel.");
             var n = Math.Clamp(limit ?? 100, 1, 500);
             var list = await db.Messages.Where(m => m.ChannelId == id).OrderByDescending(m => m.CreatedAt).Take(n).ToListAsync();
             return Ok(list.OrderBy(m => m.CreatedAt).Select(m => m.Dto()));
@@ -239,6 +239,13 @@ public static class Api
                 // newest seq the hub has; below the gateway's cursor means the hub database was reset: start again from 0
                 latest_seq = await db.Outbox.Where(o => o.EventId == event_id).MaxAsync(o => (long?)o.Seq) ?? 0,
             });
+        }).AllowAnonymous();
+        // guest view: a read-only token for the live event, only when Sentra:GuestView is on
+        app.MapPost("/api/guest/session", (GuestView g) =>
+        {
+            if (!g.Enabled) return Http.Error(404, "not_found", "Guest view is off on this hub.");
+            var (token, expires) = g.Issue();
+            return Ok(new { access_token = token, expires_at = expires });
         }).AllowAnonymous();
         app.MapGet("/api/gateway/hub-key", (HubSigner s) => Ok(new { key_id = HubSigner.KeyId, algorithm = "ECDSA-P256-SHA256", signature_format = "der-base64url", public_key_pem = s.PublicKeyPem }))
             .AllowAnonymous();

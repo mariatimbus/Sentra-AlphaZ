@@ -21,8 +21,9 @@ export type View = 'map' | 'chat' | 'admin' | 'nfc' | 'transmit'
 
 export default function App() {
   const { profile, guest } = useAuth()
-  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API && !guest, guest ? undefined : profile.display_name), selectedIncident: null }))
-  const d = useLive(s, local, !guest, profile.id) // a guest never talks to the hub: they work in the simulation, in this browser only
+  const [s, local] = useReducer(reducer, undefined, () => ({ ...initialState(Date.now(), !!API, guest ? undefined : profile.display_name), selectedIncident: null }))
+  // a guest watches the live event read-only (the hub refuses them every change); without a hub, the simulation
+  const d = useLive(s, local, true, guest ? '' : profile.id, !!guest)
   const [sheet, setSheet] = useState(false) // phones: incident sheet pulled up
   const [view, setView] = useState<View>('map')
   const panel = useRef<HTMLElement>(null)
