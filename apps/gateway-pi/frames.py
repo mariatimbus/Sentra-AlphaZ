@@ -3,6 +3,7 @@
 No Bluetooth here, so it can be tested anywhere: python3 -m unittest test_frames.py
 """
 import json
+from datetime import datetime
 import os
 import time
 import urllib.error
@@ -97,22 +98,40 @@ class HubForwarder:
 
 
 # ---------------------------------------------------------------- downlink: hub -> gateway -> phones
-DOWN_HEADER = 6  # [seq:u32][index:u8][count:u8]; count 0 = "done", its seq is the phone's new cursor
-DOWN_LIMIT = 20  # envelopes per pull; the phone pulls again for the rest
+DOWN_HEADER = 6  # [seq:u32][index:u8][count:u8]; count 0 = "done"
+DOWN_LIMIT = 20  # envelopes per transfer; the done frame says when there is more, and the phone pulls again
 
 
-def downlink_frames(entries, after: int, chunk: int):
-    """entries: [(seq, envelope_bytes)] oldest first. Frames for the envelopes after `after`, then a done frame."""
+def done_frame(cursor: int, after: int, more: bool) -> bytes:
+    """[cursor:u32][0][0][after:u32][more:u8]: every live envelope in (after, cursor] was sent. A phone whose own cursor
+    is below `after` missed some and must pull again; `more` = the gateway has envelopes past `cursor`."""
+    return cursor.to_bytes(4, "big") + bytes([0, 0]) + after.to_bytes(4, "big") + bytes([1 if more else 0])
+
+
+def downlink_frames(entries, after: int, chunk: int, now: float = None):
+    """entries: [(seq, envelope_bytes[, expires_epoch])] oldest first. Frames for the live envelopes after `after`
+    (at most DOWN_LIMIT), then a done frame. Expired envelopes are skipped: phones drop them anyway."""
+    now = time.time() if now is None else now
+    live = [e for e in entries if e[0] > after and (len(e) < 3 or e[2] > now)]
     cursor = after
     frames = []
-    for seq, data in [e for e in entries if e[0] > after][:DOWN_LIMIT]:
+    for e in live[:DOWN_LIMIT]:
+        seq, data = e[0], e[1]
         parts = [data[i:i + chunk] for i in range(0, len(data), chunk)] or [b""]
+        cursor = seq
         if len(parts) > 255:
-            cursor = seq
             continue  # too big for one transfer: skip it rather than block the queue
         frames += [seq.to_bytes(4, "big") + bytes([i, len(parts)]) + p for i, p in enumerate(parts)]
-        cursor = seq
-    return frames + [cursor.to_bytes(4, "big") + bytes([0, 0])]
+    if len(live) <= DOWN_LIMIT and entries and entries[-1][0] > cursor:
+        cursor = entries[-1][0]  # only expired ones after the last live one: nothing left to send
+    return frames + [done_frame(cursor, after, more=len(live) > DOWN_LIMIT)]
+
+
+def _expires(envelope: dict) -> float:
+    try:
+        return datetime.fromisoformat(envelope["expires_at"].replace("Z", "+00:00")).timestamp()
+    except (KeyError, ValueError, AttributeError):
+        return float("inf")
 
 
 class Outbox:
@@ -133,7 +152,8 @@ class Outbox:
             headers={"X-Gateway-Key-Id": self.key_id, "X-Gateway-Timestamp": str(t), "X-Gateway-Signature": sig})
         with urllib.request.urlopen(req, timeout=wait + 10) as r:
             body = json.loads(r.read())
-        new = [(e["seq"], json.dumps(e["envelope"], separators=(",", ":")).encode()) for e in body["entries"]]
+        new = [(e["seq"], json.dumps(e["envelope"], separators=(",", ":")).encode(), _expires(e["envelope"]))
+               for e in body["entries"]]
         if body.get("latest_seq", self.cursor) < self.cursor:  # hub database was reset
             self.entries, body["next_after"] = [], 0
         self.entries = (self.entries + new)[-self.keep:]

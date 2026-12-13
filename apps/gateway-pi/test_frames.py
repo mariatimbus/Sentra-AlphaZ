@@ -4,7 +4,7 @@ import tempfile
 import unittest
 import urllib.error
 
-from frames import downlink_frames, HubForwarder, Reassembler
+from frames import DOWN_LIMIT, done_frame, downlink_frames, HubForwarder, Reassembler
 
 
 def frames(data: bytes, tid: int, size: int):
@@ -82,10 +82,27 @@ class DownlinkFramesTest(unittest.TestCase):
         self.assertEqual(frames[0], (2).to_bytes(4, "big") + bytes([0, 3]) + b"abc")
         self.assertEqual(frames[2], (2).to_bytes(4, "big") + bytes([2, 3]) + b"g")
         self.assertEqual(frames[3], (3).to_bytes(4, "big") + bytes([0, 1]) + b"xy")
-        self.assertEqual(frames[-1], (3).to_bytes(4, "big") + bytes([0, 0]))
+        self.assertEqual(frames[-1], done_frame(3, after=1, more=False))
 
     def test_nothing_new_is_just_done_with_same_cursor(self):
-        self.assertEqual(downlink_frames([(1, b"a")], after=5, chunk=10), [(5).to_bytes(4, "big") + bytes([0, 0])])
+        self.assertEqual(downlink_frames([(1, b"a")], after=5, chunk=10), [done_frame(5, after=5, more=False)])
+
+    def test_done_frame_says_where_the_batch_started_and_whether_there_is_more(self):
+        entries = [(s, b"x") for s in range(1, 31)]
+        frames = downlink_frames(entries, after=4, chunk=10)
+        done = frames[-1]
+        self.assertEqual(len(frames), DOWN_LIMIT + 1)
+        self.assertEqual(int.from_bytes(done[0:4], "big"), 4 + DOWN_LIMIT)  # cursor: last one sent
+        self.assertEqual(int.from_bytes(done[6:10], "big"), 4)  # covers (4, 24]
+        self.assertEqual(done[10], 1)  # more after it: the phone pulls again
+        rest = downlink_frames(entries, after=24, chunk=10)
+        self.assertEqual(rest[-1], done_frame(30, after=24, more=False))
+
+    def test_expired_envelopes_are_skipped_but_the_cursor_moves_past_them(self):
+        entries = [(1, b"old", 100.0), (2, b"live", 300.0), (3, b"old2", 100.0)]
+        frames = downlink_frames(entries, after=0, chunk=10, now=200.0)
+        self.assertEqual(frames[0], (2).to_bytes(4, "big") + bytes([0, 1]) + b"live")
+        self.assertEqual(frames[-1], done_frame(3, after=0, more=False))
 
 if __name__ == "__main__":
     unittest.main()
