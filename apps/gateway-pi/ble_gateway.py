@@ -26,6 +26,7 @@ SERVICE = "39530001-996d-4089-838b-bbf647d690c1"
 INBOX = "39530002-996d-4089-838b-bbf647d690c1"
 RESULT = "39530003-996d-4089-838b-bbf647d690c1"
 DOWNLINK = "39530004-996d-4089-838b-bbf647d690c1"  # phone writes [after:u32][chunk:u16], gateway notifies frames
+HUB_KEY = "39530006-996d-4089-838b-bbf647d690c1"  # read: hub public key (PEM), so phones can verify downlink offline
 RETRY_S = 10
 PUSH_MIN_CHUNK = 176  # fits an MTU of 185 (iPhone, older Androids); Android asks for 517
 
@@ -114,11 +115,20 @@ async def main(a):
     await server.add_new_characteristic(SERVICE, DOWNLINK,
                                         GATTCharacteristicProperties.write | GATTCharacteristicProperties.notify,
                                         None, GATTAttributePermissions.writeable | GATTAttributePermissions.readable)
+    await server.add_new_characteristic(SERVICE, HUB_KEY, GATTCharacteristicProperties.read, None,
+                                        GATTAttributePermissions.readable)
     await server.start()
     log.info("advertising '%s' (service %s), forwarding to %s", a.name, SERVICE, a.hub)
 
     if outbox:
         def poll_forever():
+            while not server.get_characteristic(HUB_KEY).value:
+                try:
+                    server.get_characteristic(HUB_KEY).value = bytearray(outbox.hub_key_pem().encode())
+                    log.info("hub key loaded for phones")
+                except Exception as ex:
+                    log.warning("hub key unavailable (%s), retrying", ex)
+                    time.sleep(3)
             while True:
                 try:
                     before = outbox.cursor
