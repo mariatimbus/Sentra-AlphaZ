@@ -6,6 +6,7 @@ import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState, type
 import { keyOf } from '../data/chat'
 import type { View } from '../App'
 import { useAuth } from '../auth/AuthGate'
+import { API } from '../live'
 import { toXZ, zoneAt, ZONES } from '../data/venue'
 import { CATEGORY_LABEL, PRIORITY_COLOR } from '../theme'
 import type { Category, Priority } from '../types'
@@ -55,7 +56,7 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
         {profile.role === 'admin' && <button role="tab" aria-label="Admin" aria-selected={view === 'admin'} onClick={() => { closePanels(); onView('admin') }}><LayoutList size={17} /><span>Admin</span></button>}
         {!guest && <button role="tab" aria-label="Wristbands" aria-selected={view === 'nfc'} onClick={() => { closePanels(); onView('nfc') }}><Nfc size={17} /><span>Wristbands</span></button>}
       </div>
-      {guest ? <button className="user-chip" onClick={() => void signOut()} title="Leave guest mode and sign in" aria-label="Guest, simulation only. Sign in"><span><b>Guest</b><small>simulation · sign in</small></span><LogOut size={15} /></button>
+      {guest ? <button className="user-chip" onClick={() => void signOut()} title="Leave guest mode and sign in" aria-label={API ? 'Guest, read-only. Sign in' : 'Guest, simulation only. Sign in'}><span><b>Guest</b><small>{API ? 'read-only' : 'simulation'} · sign in</small></span><LogOut size={15} /></button>
       : <button className="user-chip" onClick={() => { if (confirm(`Sign out ${profile.email}?`)) void signOut() }} title={`${profile.email} · sign out`} aria-label={`Signed in as ${profile.display_name}, ${profile.role}. Sign out`}>
         <span><b>{profile.display_name}</b><small>{profile.role}</small></span><LogOut size={15} />
       </button>}

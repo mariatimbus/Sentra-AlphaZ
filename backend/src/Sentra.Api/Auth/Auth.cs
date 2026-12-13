@@ -27,21 +27,25 @@ public static class SupabaseAuth
         SecurityKey? simKey = b.Configuration.GetValue("Sentra:Demo", false) && !string.IsNullOrEmpty(url) && simSecret is { Length: >= 32 }
             ? new SymmetricSecurityKey(Encoding.UTF8.GetBytes(simSecret)) : null;
 
+        b.Services.AddSingleton<GuestView>();
         b.Services.AddSingleton<JwksCache>();
         b.Services.AddHostedService(sp => sp.GetRequiredService<JwksCache>());
         b.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-        b.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<JwksCache>((o, jwks) =>
+        b.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme).Configure<JwksCache, GuestView>((o, jwks, guests) =>
         {
+            var guestKey = guests.Enabled ? guests.Key : null;
             o.MapInboundClaims = false;
             o.TokenValidationParameters = new TokenValidationParameters
             {
                 ValidateIssuer = !string.IsNullOrEmpty(url),
-                ValidIssuers = simKey is null ? [$"{url}/auth/v1"] : [$"{url}/auth/v1", SimulationIssuer],
+                ValidIssuers = new[] { $"{url}/auth/v1", simKey is null ? null : SimulationIssuer, guestKey is null ? null : GuestView.Issuer }.OfType<string>(),
                 ValidAudience = "authenticated",
                 ClockSkew = TimeSpan.FromSeconds(60),
                 NameClaimType = "sub",
                 IssuerSigningKeyResolver = (_, token, kid, _) =>
-                    !string.IsNullOrEmpty(secret) ? new SecurityKey[] { new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) }
+                    // a guest token is checked only against the guest key, and never accepted when guest view is off
+                    token is Microsoft.IdentityModel.JsonWebTokens.JsonWebToken { Issuer: GuestView.Issuer } ? guestKey is null ? [] : [guestKey]
+                    : !string.IsNullOrEmpty(secret) ? new SecurityKey[] { new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)) }
                     // a simulation token is checked only against the simulation key, a Supabase token only against Supabase's keys
                     : simKey is not null && token is Microsoft.IdentityModel.JsonWebTokens.JsonWebToken { Issuer: SimulationIssuer } ? [simKey]
                     : jwks.Keys(kid),
@@ -112,6 +116,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     public string? Email => P.FindFirstValue("email");
     public AppRole Role => P.FindFirstValue("app_role") == "admin" ? AppRole.Admin : AppRole.Volunteer;
     public bool IsAdmin => Role == AppRole.Admin;
+    public bool IsGuest => GuestView.IsGuest(P);
 
     private const string DemoSupervisor = "Ana Z. · Sup"; // Services/Setup.cs DemoSeed
 
@@ -131,6 +136,7 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     /// Staff record of this account in the event. First use links it by email (accounts are matched case-insensitively).
     public async Task<Staff?> StaffIn(Guid eventId)
     {
+        if (IsGuest) return null; // a guest is never staff and never takes a staff record's link
         var id = Id;
         var demo = cfg.GetValue("Sentra:Demo", false);
         // simulation tools (backend/sim) act as the demo supervisor but never take the link a real login needs
@@ -172,5 +178,5 @@ public sealed class CurrentUser(IHttpContextAccessor http, SentraDb db, IConfigu
     }
 
     /// Admins see every event; others only events where they are staff (M2-22 isolation).
-    public async Task<bool> CanAccess(Guid eventId) => await db.Events.AnyAsync(e => e.Id == eventId) && (IsAdmin || await StaffIn(eventId) is not null);
+    public async Task<bool> CanAccess(Guid eventId) => await db.Events.AnyAsync(e => e.Id == eventId) && (IsAdmin || IsGuest || await StaffIn(eventId) is not null);
 }

@@ -17,7 +17,19 @@ const apiSetting = (Capacitor.getPlatform() === 'ios' && iosApi ? iosApi : (impo
 /** "auto": the hub on port 5080 of whatever host served this page, so phones and laptops on the LAN need no fixed IP */
 export const API = apiSetting === 'auto' ? `${location.protocol}//${location.hostname}:5080` : apiSetting?.replace(/\/$/, '') || null
 
-const token = async () => devToken ?? (await supabase?.auth.getSession())?.data.session?.access_token ?? ''
+/** Guest view: the hub hands out a short read-only token (Sentra:GuestView); same key as auth/AuthGate.tsx. */
+export const isGuest = () => sessionStorage.getItem('sentra:guest') === '1'
+let guestSession: { token: string; until: number } | null = null
+async function guestToken(): Promise<string> {
+  if (guestSession && guestSession.until > Date.now() + 60_000) return guestSession.token
+  const r = await fetch(`${API}/api/guest/session`, { method: 'POST', signal: AbortSignal.timeout(20_000) })
+  if (!r.ok) throw new ApiError(r.status === 404 ? 'Guest view is off on this hub. Sign in to see the event.' : `Server error ${r.status}`, null, r.status)
+  const j = (await r.json()) as { access_token: string; expires_at: string }
+  guestSession = { token: j.access_token, until: Date.parse(j.expires_at) }
+  return j.access_token
+}
+
+const token = async () => devToken ?? (isGuest() ? await guestToken() : (await supabase?.auth.getSession())?.data.session?.access_token ?? '')
 
 /** A refusal from the hub, with its machine-readable code (e.g. version_conflict). */
 export class ApiError extends Error {
@@ -34,6 +46,7 @@ export async function call<T>(path: string, body?: unknown, type?: string): Prom
     headers: { Authorization: `Bearer ${await token()}`, ...(body !== undefined && { 'Content-Type': type ?? 'application/json' }) },
     body: body === undefined ? undefined : type ? (body as string) : JSON.stringify(body),
   })
+  if (r.status === 401 && isGuest()) guestSession = null // the hub restarted: its guest tokens are gone, fetch a new one next time
   if (!r.ok) {
     const e = (await r.json().catch(() => null)) as { code?: string; message?: string } | null
     throw new ApiError(r.status === 403 && path.startsWith('/api/me') ? 'Your account is not on the staff list of this event. Ask an admin to add your email.' : e?.message ?? `Server error ${r.status}`,
@@ -52,7 +65,7 @@ export const toTimeline = (incidentId: string, rows: AuditDto[]): TimelineEntry[
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Connects the store to the backend; returns the dispatcher the UI uses (server-bound actions go to REST, the rest stays local). */
-export function useLive(s: State, d: Dispatch<Action>, on = true, owner = ''): Dispatch<Action> {
+export function useLive(s: State, d: Dispatch<Action>, on = true, owner = '', viewer = false): Dispatch<Action> {
   const queue = useMemo(() => API && on && owner ? transmissions(owner) : null, [on, owner])
   const identity = useRef<string | null>(null)
   const createdHere = useRef(new Set<string>())
@@ -145,10 +158,10 @@ export function useLive(s: State, d: Dispatch<Action>, on = true, owner = ''): D
           call<RedCard[]>(`/api/red-cards?${q}`).catch(() => []), // an older hub has no red cards; the rest must still load
         ])
         if (stopped) return
-        if (!me.staff) throw new ApiError('Your account is not on the staff list of this event. Ask an admin to add your email.', 'staff_required', 403)
-        identity.current = me.staff.id
-        setChat(me.staff.id, ev.channels)
-        try { localStorage.setItem(cacheKey, JSON.stringify({ id: me.staff.id, channels: ev.channels })) } catch { /* Queue writes still fail explicitly if storage is full. */ }
+        if (!me.staff && !viewer) throw new ApiError('Your account is not on the staff list of this event. Ask an admin to add your email.', 'staff_required', 403)
+        identity.current = me.staff?.id ?? null
+        setChat(me.staff?.id ?? '', ev.channels)
+        if (me.staff) try { localStorage.setItem(cacheKey, JSON.stringify({ id: me.staff.id, channels: ev.channels })) } catch { /* Queue writes still fail explicitly if storage is full. */ }
         verified = true
         // Publish the newly loaded channel catalogue immediately. Waiting for every room's history
         // request here made the iPhone chat list look empty while those requests were still pending.
@@ -191,10 +204,11 @@ export function useLive(s: State, d: Dispatch<Action>, on = true, owner = ''): D
       document.removeEventListener('visibilitychange', resume)
       void conn.stop()
     }
-  }, [on, owner, queue, d, timeline])
+  }, [on, owner, viewer, queue, d, timeline])
 
   return useCallback((a: Action) => {
     if (!API || !on) { d(a); if (a.type === 'create_incident' || a.type === 'send_message') a.onStored?.(); return }
+    if (viewer && WRITES.has(a.type)) { d({ type: 'fail', error: 'Guest view is read-only. Sign in to make changes.' }); return }
     const st = ref.current
     const fail = (e: unknown) => d({ type: 'fail', error: errorOf(e) })
     const saved = (i: Incident) => d({ type: 'upsert', incidents: [i] })
@@ -273,5 +287,8 @@ export function useLive(s: State, d: Dispatch<Action>, on = true, owner = ''): D
       }
       default: d(a)
     }
-  }, [on, d, queue])
+  }, [on, viewer, d, queue])
 }
+
+/** Actions that change something at the hub; a guest (read-only view) may not run them. */
+const WRITES = new Set<Action['type']>(['red_raise', 'red_receipt', 'red_vote', 'red_stand_down', 'dispatch', 'set_status', 'create_incident', 'send_message'])

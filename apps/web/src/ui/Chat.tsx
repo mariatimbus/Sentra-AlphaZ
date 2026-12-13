@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Users, Check, CheckCheck, Clock, Flame, Hash, HeartPulse, MapPin, Megaphone, MessageCircle, Send, Shield, SlidersHorizontal, Wrench, type LucideIcon } from 'lucide-react'
 import { unread, useStore } from '../store'
 import { useAuth } from '../auth/AuthGate'
+import { API } from '../live'
 import { channelById, keyOf, ME, QUICK, SERVERS } from '../data/chat'
 import { ZONES } from '../data/venue'
 import { ROLE_COLOR, ROLE_LABEL, STAFF_COLOR, STAFF_STATUS_LABEL } from '../theme'
@@ -19,7 +20,7 @@ const STATE: Record<Message['delivery_state'], [LucideIcon, string]> = {
 
 export function Chat({ active }: { active: boolean }) {
   const { s, d } = useStore()
-  const { profile } = useAuth()
+  const { profile, guest } = useAuth()
   const [picked, setKey] = useState('general')
   const [pickedServer, setServer] = useState('hq')
   // live mode replaces the channel list after the first render: fall back to the first channel the server gave us
@@ -45,7 +46,7 @@ export function Chat({ active }: { active: boolean }) {
   const channel = channelById(key)
   const peer = key.startsWith('dm:') ? s.staff.find((p) => `dm:${p.id}` === key) : undefined
   const readOnly = channel?.name === 'announcements' && profile.role !== 'admin'
-  const canWrite = !!(channel || peer) && !readOnly
+  const canWrite = !!(channel || peer) && !readOnly && !(guest && API)
   return (
     <section className={`chat${inRoom ? ' in-room' : ''}${showMembers ? ' with-members' : ''}`} aria-label="Staff chat" hidden={!active}>
       <nav className="servers" aria-label="Servers">
@@ -77,7 +78,8 @@ export function Chat({ active }: { active: boolean }) {
         </header>
         {s.network !== 'hub_online' && <p className="room-net" role="status">Hub not reachable. Your messages wait in the queue and send when a path is back; nothing is marked delivered before that.</p>}
         <Messages list={shown} staff={s.staff} />
-        {readOnly && <p className="guest-note" role="status">Only event admins can post announcements. Use General to chat.</p>}
+        {guest && API ? <p className="guest-note" role="status">Guest view is read-only. Sign in to write messages.</p>
+          : readOnly && <p className="guest-note" role="status">Only event admins can post announcements. Use General to chat.</p>}
         <Composer key={key} disabled={!canWrite} onSend={(body, priority, onStored) => d({ type: 'send_message', to: peer ? { recipient: peer.id } : { channel: key }, body, priority, onStored })}
           placeholder={channel ? `Message #${channel.name}` : `Message ${peer?.display_name.split(' · ')[0] ?? ''}`} />
       </main>
