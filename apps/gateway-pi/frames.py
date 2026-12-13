@@ -139,3 +139,8 @@ class Outbox:
         self.entries = (self.entries + new)[-self.keep:]
         self.cursor = body["next_after"]
         return new
+
+    def hub_key_pem(self) -> str:
+        """The hub's ECDSA public key (PEM); phones read it from the hub_key characteristic to verify downlink."""
+        with urllib.request.urlopen(f"{self.hub}/api/gateway/hub-key", timeout=10) as r:
+            return json.loads(r.read())["public_key_pem"]
