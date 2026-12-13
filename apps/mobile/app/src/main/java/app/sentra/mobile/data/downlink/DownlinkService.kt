@@ -109,11 +109,17 @@ class DownlinkRunner(
             onEnvelope = { seq, json ->
                 val envelope = runCatching { JSONObject(json) }.getOrNull()
                 if (envelope == null) processor.lost(seq) // ajuns stricat: cerut din nou, nu sărit
-                else onResult(processor.process(JSONObject().put("seq", seq).put("envelope", envelope)))
+                else onResult(processor.process(JSONObject().put("seq", seq).put("envelope", envelope), advance = false))
                 report("Downlink: conectat la $name · seq ${cursor.get()}", LinkHealth.LIVE)
             },
             onLost = { seq -> processor.lost(seq) },
-            onDone = { seq -> processor.caughtUp(seq) },
+            onDone = { seq, from, more ->
+                when (processor.caughtUp(seq, from, more)) {
+                    DownlinkProcessor.Next.WAIT -> null
+                    DownlinkProcessor.Next.PULL_NOW -> 0L
+                    DownlinkProcessor.Next.PULL_LATER -> RETRY_MS
+                }
+            },
             // trust on first use: cheia vine de la gateway; amprenta e afișată în Setări pentru verificare
             needHubKey = { hubKeys.key.value == null },
             onHubKey = { pem -> hubKeys.save(pem, source = "gateway BLE") },

@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -90,11 +89,11 @@ class ChannelMessageDownlinkTest {
         )
         val seq = record.getLong("seq")
         p.process(bleRecord())
-        repeat(5) { assertFalse(p.caughtUp(seq)) } // fără cheie nu sărim niciodată
+        repeat(5) { assertEquals(DownlinkProcessor.Next.PULL_LATER, p.caughtUp(seq)) } // fără cheie nu sărim niciodată
         assertEquals(0L, cursor.value)
         key = hubKey // cheia sosește, gateway-ul retrimite
         assertEquals(DownlinkResult.Message, p.process(bleRecord()))
-        assertTrue(p.caughtUp(seq))
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(seq))
         assertEquals(seq, cursor.value)
         assertEquals(1, rows.size)
     }
@@ -103,17 +102,17 @@ class ChannelMessageDownlinkTest {
         val p = processor()
         val seq = record.getLong("seq")
         p.lost(seq)
-        assertFalse(p.caughtUp(seq)) // cere din nou de la cursor
+        assertEquals(DownlinkProcessor.Next.PULL_LATER, p.caughtUp(seq)) // cere din nou de la cursor
         assertEquals(0L, cursor.value)
-        assertEquals(DownlinkResult.Message, p.process(bleRecord()))
-        assertTrue(p.caughtUp(seq))
+        assertEquals(DownlinkResult.Message, p.process(bleRecord(), advance = false))
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(seq))
         assertEquals(seq, cursor.value)
     }
 
     @Test fun anEnvelopeThatNeverArrivesWholeIsSkippedAfterAFewTries() = runBlocking {
         val p = processor()
         repeat(3) { p.lost(41) }
-        assertTrue(p.caughtUp(42)) // nu blochează pentru totdeauna ce vine după
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(42)) // nu blochează pentru totdeauna ce vine după
         assertEquals(42L, cursor.value)
     }
 
@@ -123,7 +122,39 @@ class ChannelMessageDownlinkTest {
         p.lost(seq - 1)
         assertEquals(DownlinkResult.Message, p.process(bleRecord())) // salvat, dar cursorul rămâne înainte de seq-1
         assertEquals(0L, cursor.value)
-        assertFalse(p.caughtUp(seq))
+        assertEquals(DownlinkProcessor.Next.PULL_LATER, p.caughtUp(seq))
+    }
+
+    @Test fun bleEnvelopeIsAcknowledgedOnlyByTheDoneFrameAfterItIsSaved() = runBlocking {
+        val p = processor()
+        val seq = record.getLong("seq")
+        assertEquals(DownlinkResult.Message, p.process(bleRecord(), advance = false))
+        assertEquals(1, rows.size) // salvat înainte de confirmare
+        assertEquals(0L, cursor.value) // încă neconfirmat: un push poate începe după o gaură
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(seq, from = 0, more = false))
+        assertEquals(seq, cursor.value)
+    }
+
+    @Test fun batchThatStartsAfterAGapDoesNotMoveTheCursor() = runBlocking {
+        cursor.value = 100
+        val p = processor()
+        // push de la gateway pentru (150, 160]: telefonul are doar până la 100, deci 101..150 lipsesc
+        assertEquals(DownlinkProcessor.Next.PULL_NOW, p.caughtUp(160, from = 150, more = false))
+        assertEquals(100L, cursor.value)
+        // răspunsul la cererea lui, de la 100: confirmă
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(160, from = 100, more = false))
+        assertEquals(160L, cursor.value)
+    }
+
+    @Test fun moreAfterTheBatchMeansPullAgainRightAway() = runBlocking {
+        val p = processor()
+        assertEquals(DownlinkProcessor.Next.PULL_NOW, p.caughtUp(20, from = 0, more = true))
+        assertEquals(20L, cursor.value) // lotul (0, 20] e complet; restul vine la cererea următoare
+    }
+
+    @Test fun oldGatewayDoneFrameStillWorks() = runBlocking {
+        assertEquals(DownlinkProcessor.Next.WAIT, processor().caughtUp(7))
+        assertEquals(7L, cursor.value)
     }
 
     @Test fun forgedMessageIsDroppedForGoodAndCursorMovesOn() = runBlocking {
