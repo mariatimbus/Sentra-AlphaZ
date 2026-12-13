@@ -1,3 +1,12 @@
+import { Capacitor, registerPlugin } from '@capacitor/core'
+
+const nativeNFC = registerPlugin<{
+  read(): Promise<{ texts: string[]; serial: string }>
+  write(options: { text: string }): Promise<void>
+  cancel(): Promise<void>
+}>('SentraNFC')
+const nativeIOS = () => Capacitor.getPlatform() === 'ios'
+
 // Wristband token on the tag: one NDEF text record "sentra:wb:<32 base64url chars>" (192 random bits, issued by the server).
 const PREFIX = 'sentra:wb:'
 const TOKEN = /^[A-Za-z0-9_-]{32}$/
@@ -19,10 +28,19 @@ interface NdefReader extends EventTarget {
 type NdefCtor = new () => NdefReader
 const Reader = (globalThis as unknown as { NDEFReader?: NdefCtor }).NDEFReader
 
-export const nfcSupported = () => !!Reader && window.isSecureContext
+export const nfcSupported = () => nativeIOS() ? Capacitor.isPluginAvailable('SentraNFC') : (!!Reader && window.isSecureContext)
+
+async function nativeOperation<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  const cancel = () => { void nativeNFC.cancel() }
+  signal.addEventListener('abort', cancel, { once: true })
+  try { return await operation() }
+  finally { signal.removeEventListener('abort', cancel) }
+}
 
 /** Waits for one tag and returns its text records. Abort the signal to stop listening. */
 export function readTag(signal: AbortSignal): Promise<{ texts: string[]; serial: string }> {
+  if (nativeIOS()) return nativeOperation(signal, () => nativeNFC.read())
   return new Promise((resolve, reject) => {
     if (!Reader) return reject(new Error('NFC is not available in this browser.'))
     const r = new Reader()
@@ -38,6 +56,7 @@ export function readTag(signal: AbortSignal): Promise<{ texts: string[]; serial:
 }
 
 export async function writeTag(token: string, signal: AbortSignal) {
+  if (nativeIOS()) return nativeOperation(signal, () => nativeNFC.write({ text: encodeWristband(token) }))
   if (!Reader) throw new Error('NFC is not available in this browser.')
   await new Reader().write({ records: [{ recordType: 'text', data: encodeWristband(token) }] }, { signal, overwrite: true })
 }

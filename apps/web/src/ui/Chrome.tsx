@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react'
-import { LayoutList, LogOut, Map as MapIcon, MessageCircle, Nfc, Pause, Play, Plus, Wifi, WifiOff, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { PhotoReport } from './PhotoReport'
+import type { Suggestion } from '../photo/policy'
+import { LayoutList, LogOut, Map as MapIcon, MessageCircle, Nfc, Pause, Play, Wifi, WifiOff, X } from 'lucide-react'
 import { alertsOf, isOpen, unread, useStore, type Layer, type NetworkState, type ReportAt } from '../store'
 import { keyOf } from '../data/chat'
 import type { View } from '../App'
 import { useAuth } from '../auth/AuthGate'
+import { API } from '../live'
 import { toXZ, zoneAt, ZONES } from '../data/venue'
 import { CATEGORY_LABEL, PRIORITY_COLOR } from '../theme'
 import type { Category, Priority } from '../types'
@@ -29,7 +32,6 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
   const { s } = useStore()
   const { profile, signOut, guest } = useAuth()
   const newMsgs = [...new Set(s.messages.map(keyOf))].reduce((n, k) => n + unread(s, k).length, 0)
-  const [reporting, setReporting] = useState(false)
   const open = s.incidents.filter(isOpen)
   const unacked = alertsOf(s).length
   const available = s.staff.filter((p) => p.status === 'available').length
@@ -54,19 +56,15 @@ export function TopBar({ view, onView }: { view: View; onView: (v: View) => void
         {profile.role === 'admin' && <button role="tab" aria-label="Admin" aria-selected={view === 'admin'} onClick={() => { closePanels(); onView('admin') }}><LayoutList size={17} /><span>Admin</span></button>}
         {!guest && <button role="tab" aria-label="Wristbands" aria-selected={view === 'nfc'} onClick={() => { closePanels(); onView('nfc') }}><Nfc size={17} /><span>Wristbands</span></button>}
       </div>
-      {guest ? <button className="user-chip" onClick={() => void signOut()} title="Leave guest mode and sign in" aria-label="Guest, read-only. Sign in"><span><b>Guest</b><small>read-only · sign in</small></span><LogOut size={15} /></button>
+      {guest ? <button className="user-chip" onClick={() => void signOut()} title="Leave guest mode and sign in" aria-label={API ? 'Guest, read-only. Sign in' : 'Guest, simulation only. Sign in'}><span><b>Guest</b><small>{API ? 'read-only' : 'simulation'} · sign in</small></span><LogOut size={15} /></button>
       : <button className="user-chip" onClick={() => { if (confirm(`Sign out ${profile.email}?`)) void signOut() }} title={`${profile.email} · sign out`} aria-label={`Signed in as ${profile.display_name}, ${profile.role}. Sign out`}>
         <span><b>{profile.display_name}</b><small>{profile.role}</small></span><LogOut size={15} />
       </button>}
-      {!guest && <div className="report-wrap">
-        <button className="btn btn--primary btn--report" onClick={() => { closePanels(); setReporting((v) => !v) }} aria-expanded={reporting} aria-label="Report incident"><Plus size={18} /><span>Report incident</span></button>
-        {reporting && <ReportForm onDone={() => setReporting(false)} />}
-      </div>}
     </header>
   )
 }
 
-function ReportForm({ onDone }: { onDone: () => void }) {
+export function ReportForm({ onDone, pinnable = true, optional = false }: { onDone: () => void; pinnable?: boolean; optional?: boolean }) {
   const { s, d } = useStore()
   const [where, setWhere] = useState<'gps' | 'pin' | 'zone'>('zone')
   const [gps, setGps] = useState<ReportAt | null>(null)
@@ -75,6 +73,11 @@ function ReportForm({ onDone }: { onDone: () => void }) {
   const [priority, setPriority] = useState<Priority | ''>('')
   const [zoneId, setZone] = useState(ZONES[0].id)
   const [description, setDesc] = useState('')
+  const [photoBlocked, setPhotoBlocked] = useState(false)
+  const photoSuggestion = useCallback((suggestion: Suggestion) => {
+    setCategory(suggestion.category); setPriority(suggestion.priority)
+    setDesc(`${suggestion.description}\nPhoto-assisted suggestion from an on-device model. Staff must verify the scene.`)
+  }, [])
   const [err, setErr] = useState('')
   useEffect(() => () => d({ type: 'pin', active: false, at: null }), [d]) // drop the pin when the form closes
   const pin: ReportAt | null = s.pin ? { x: s.pin[0], z: s.pin[1], accuracy: null, source: 'manual' } : null
@@ -102,27 +105,29 @@ function ReportForm({ onDone }: { onDone: () => void }) {
   return (
     <form className="report-form" noValidate onSubmit={(e) => {
       e.preventDefault()
-      if (!category || !priority) return setErr('Choose a category and a priority; the supervisor decides these, not the form.')
+      if (photoBlocked) return setErr('Wait for photo analysis and review the protected photo, or remove it to report manually.')
+      if (!optional && (!category || !priority)) return setErr('Choose a category and a priority; review any photo suggestion before sending.')
       if (where === 'gps' && !gps) return setErr(locating ? 'Still finding your location…' : 'No location yet. Try again or pin the spot on the map.')
       if (where === 'pin' && !pin) return setErr('Pin the spot on the map first.')
-      if (description.trim().length < 5) return setErr('Describe what happened (at least 5 characters).')
-      d({ type: 'create_incident', category, priority, zoneId: at ? zoneAt(at.x, at.z).id : zoneId, description: description.trim(), at: at ?? undefined })
-      onDone()
+      if (!optional && description.trim().length < 5) return setErr('Describe what happened (at least 5 characters).')
+      // emergency mode: every field is optional, so a bare tap still sends something responders can act on
+      d({ type: 'create_incident', category: category || 'other', priority: priority || 'urgent', zoneId: at ? zoneAt(at.x, at.z).id : zoneId, description: description.trim() || 'Report from emergency mode, no details given.', at: at ?? undefined, onStored: onDone })
     }}>
       <h3>New incident</h3>
-      <label>Category<select required value={category} onChange={(e) => { setCategory(e.target.value as Category); setErr('') }}>
-        <option value="" disabled>Choose…</option>
+      <PhotoReport onSuggestion={photoSuggestion} onBlocked={setPhotoBlocked} />
+      <label>Category{optional && ' (optional)'}<select aria-label="Category" required={!optional} value={category} onChange={(e) => { setCategory(e.target.value as Category); setErr('') }}>
+        <option value="" disabled={!optional}>{optional ? 'Not sure' : 'Choose…'}</option>
         {Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select></label>
-      <label>Priority<select required value={priority} onChange={(e) => { setPriority(e.target.value as Priority); setErr('') }}>
-        <option value="" disabled>Choose…</option>
+      <label>Priority{optional && ' (optional)'}<select aria-label="Priority" required={!optional} value={priority} onChange={(e) => { setPriority(e.target.value as Priority); setErr('') }}>
+        <option value="" disabled={!optional}>{optional ? 'Not sure' : 'Choose…'}</option>
         {(['critical', 'urgent', 'normal', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
       </select></label>
       <fieldset className="where">
         <legend>Location</legend>
         <div className="chips" role="radiogroup" aria-label="Location">
           <button type="button" role="radio" aria-checked={where === 'gps'} className={`chip${where === 'gps' ? ' is-on' : ''}`} onClick={locate}>My location</button>
-          <button type="button" role="radio" aria-checked={where === 'pin'} className={`chip${where === 'pin' ? ' is-on' : ''}`} onClick={pick}>{pin ? 'Move pin' : 'Pin on map'}</button>
+          {pinnable && <button type="button" role="radio" aria-checked={where === 'pin'} className={`chip${where === 'pin' ? ' is-on' : ''}`} onClick={pick}>{pin ? 'Move pin' : 'Pin on map'}</button>}
           <button type="button" role="radio" aria-checked={where === 'zone'} className={`chip${where === 'zone' ? ' is-on' : ''}`} onClick={() => { setWhere('zone'); setErr('') }}>Zone only</button>
         </div>
         {where === 'zone' ? (
@@ -133,9 +138,9 @@ function ReportForm({ onDone }: { onDone: () => void }) {
           <p className="hint" aria-live="polite">{at ? `${zoneAt(at.x, at.z).name} · ${at.source === 'gps' ? `GPS ±${at.accuracy} m` : 'pinned on the map'}` : where === 'gps' ? (locating ? 'Finding your location…' : 'No location yet.') : 'No pin yet.'}</p>
         )}
       </fieldset>
-      <label>What happened<textarea rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
+      <label>What happened{optional && ' (optional)'}<textarea aria-label="What happened" rows={3} value={description} onChange={(e) => { setDesc(e.target.value); setErr('') }} placeholder="e.g. Person fainted near the bar, breathing" /></label>
       {err && <p className="form-err" role="alert">{err}</p>}
-      <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary">Create</button></div>
+      <div className="row"><button type="button" className="btn" onClick={onDone}>Cancel</button><button className="btn btn--primary" disabled={photoBlocked}>Create</button></div>
     </form>
   )
 }
@@ -148,7 +153,6 @@ export const filterCount = (s: { categories: unknown[]; priorities: unknown[] })
 /** What the map shows: layers, department and severity filters, crowd forecast, demo controls. */
 export function FilterPanel({ onClose }: { onClose: () => void }) {
   const { s, d } = useStore()
-  const { guest } = useAuth()
   return (
     <div className="sheet filter-panel" role="dialog" aria-label="Map filters">
       <header className="sheet-head"><h2>Filters</h2>
@@ -181,7 +185,7 @@ export function FilterPanel({ onClose }: { onClose: () => void }) {
         <p className="hint">Critical alerts stay in the alert bar even when filtered out.</p>
       </section>
       {s.layers.includes('crowd') && <CrowdList />}
-      {!s.live && !guest && <details className="demo">
+      {!s.live && <details className="demo">
         <summary>Demo controls</summary>
         <button className="btn btn--ghost" onClick={() => d({ type: 'toggle_sim' })}>{s.simRunning ? <Pause size={14} /> : <Play size={14} />}{s.simRunning ? 'Pause simulation' : 'Resume simulation'}</button>
         <label className="field">Network state
