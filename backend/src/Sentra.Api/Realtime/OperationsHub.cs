@@ -21,7 +21,7 @@ public class OperationsHub(CurrentUser me, SentraDb db) : Hub
         var staff = await me.StaffIn(eventId);
         var eventAdmin = await me.IsEventAdmin(eventId);
         foreach (var c in await db.Channels.Where(c => c.EventId == eventId).ToListAsync())
-            if (Access.CanRead(c, staff, eventAdmin)) await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.ChannelGroup(c.Id));
+            if (Access.CanRead(c, staff, eventAdmin, me.IsGuest)) await Groups.AddToGroupAsync(Context.ConnectionId, Notifier.ChannelGroup(c.Id));
         await base.OnConnectedAsync();
     }
 }
@@ -59,6 +59,7 @@ public class Notifier(IHubContext<OperationsHub> hub, SentraDb db, Outbox outbox
 public static class Access
 {
     /// M2-07: general channels for everyone in the event, department channels for that department, admin-only channels for admins.
-    public static bool CanRead(Channel c, Staff? me, bool admin) =>
-        admin || (me is not null && !c.AdminOnly && (c.Department is null || c.Department == me.Department));
+    /// A guest (read-only view) sees every channel that is not admin-only.
+    public static bool CanRead(Channel c, Staff? me, bool admin, bool guest = false) =>
+        admin || (!c.AdminOnly && (guest || (me is not null && (c.Department is null || c.Department == me.Department))));
 }

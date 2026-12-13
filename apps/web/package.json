@@ -8,9 +8,19 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ios:sync": "node scripts/sync-ios.mjs",
+    "ios:open": "cap open ios",
+    "demo:record": "node scripts/record-demo.mjs",
+    "test:e2e": "playwright test",
+    "prebuild": "node scripts/prepare-vision.mjs",
+    "predev": "node scripts/prepare-vision.mjs"
   },
   "dependencies": {
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@huggingface/transformers": "3.8.1",
+    "@mediapipe/tasks-vision": "0.10.32",
     "@microsoft/signalr": "^8.0.29",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -25,6 +35,8 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

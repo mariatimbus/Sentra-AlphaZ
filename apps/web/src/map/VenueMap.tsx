@@ -1,7 +1,8 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { CameraControls, OrthographicCamera } from '@react-three/drei'
-import { Compass, Ellipsis, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Compass, Ellipsis, Minus, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
+import CC from 'camera-controls'
 import { FilterPanel, filterCount } from '../ui/Chrome'
 import { FestivalMap } from './Scenery'
 import { FOV, flyTo, home } from './camera'
@@ -13,6 +14,7 @@ import { posOf, useStore } from '../store'
 import { zoneById } from '../data/venue'
 import { C } from '../theme'
 
+const ACTION = CC.ACTION
 
 function CameraRig({ controls }: { controls: React.RefObject<CameraControls | null> }) {
   const { s } = useStore()
@@ -51,6 +53,9 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
   const [poiId, setPoiId] = useState<string | null>(null)
   const [fromId, setFromId] = useState(() => POIS.find((p) => p.name === 'Beach Please entrance')!.id)
   const results = useMemo(() => searchPois(query, cats.size ? cats : undefined), [query, cats])
+  const [hint, setHint] = useState(true) // how to move the map, until the first touch
+  useEffect(() => { const t = setTimeout(() => setHint(false), 9000); return () => clearTimeout(t) }, [])
+  const zoom = (k: number) => { const c = controls.current; if (!c) return; if (mode === 'map') void c.zoomTo(c.camera.zoom * k, true); else void c.dollyTo(c.distance / k, true) }
   const poi = poiById(poiId)
   const from = poiById(fromId)!
   const r = useMemo(() => (poi ? route([from.x, from.z], [poi.x, poi.z]) : null), [poi, from])
@@ -59,13 +64,19 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
   useEffect(() => {
     // wait a tick: in map mode the controls are rebuilt for the orthographic camera after this effect
     const t = setTimeout(() => {
+      // a map's gestures: drag moves it (along the ground), the wheel/pinch zooms toward the pointer, right-drag or a two-finger twist turns it
+      const c = controls.current
+      if (c) {
+        c.mouseButtons.left = ACTION.TRUCK; c.mouseButtons.right = ACTION.ROTATE; c.mouseButtons.wheel = ACTION.DOLLY
+        c.touches.one = ACTION.TOUCH_TRUCK; c.touches.two = mode === 'map' ? ACTION.TOUCH_ZOOM_TRUCK : ACTION.TOUCH_DOLLY_ROTATE
+      }
       if (mode === 'drone') home(controls.current, wrap.current, false)
       if (mode === 'map') { void controls.current?.setLookAt(-40, 1200, -19, -40, 0, -20, false); void controls.current?.zoomTo(0.75, false) }
     }, 0)
     return () => clearTimeout(t)
   }, [mode])
   return (
-    <div className="map-wrap" ref={wrap}>
+    <div className="map-wrap" ref={wrap} onPointerDown={() => setHint(false)}>
       <Canvas
         flat
         frameloop={active ? 'always' : 'never'}
@@ -91,7 +102,8 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
         <DispatchArc />
         {mode === 'walk' ? <Walker start={walkStart} /> : (
           <CameraControls key={mode} ref={controls} makeDefault minDistance={500} maxDistance={14000} minZoom={0.3} maxZoom={12}
-            smoothTime={mode === 'tour' ? 1.6 : 0.25} maxPolarAngle={mode === 'map' ? 0 : Math.PI / 2.15} />
+            dollyToCursor verticalDragToForward dollySpeed={0.6} truckSpeed={1.4} draggingSmoothTime={0.08}
+            smoothTime={mode === 'tour' ? 1.6 : 0.2} maxPolarAngle={mode === 'map' ? 0 : Math.PI / 2.15} />
         )}
         {mode === 'tour' && <Tour controls={controls} />}
         {mode !== 'walk' && <CameraRig controls={controls} />}
@@ -104,9 +116,12 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
           {{ map: 'Top-down view', walk: 'Walking', tour: 'Guided tour', drone: '' }[mode]}<X size={14} />
         </button>
       )}
+      {hint && mode !== 'walk' && mode !== 'tour' && <p className="map-hint">{touch ? 'Drag to move · pinch to zoom · twist with two fingers to turn' : 'Drag to move · scroll to zoom · right-drag to turn'}</p>}
       {mode === 'walk' && <p className="walk-hint">Click the map to look around · WASD to walk · Shift runs · Esc frees the mouse</p>}
 
       <div className="map-hud map-hud--tr" role="toolbar" aria-label="Map tools">
+        <button className="icon-btn map-zoom" onClick={() => zoom(1.5)} title="Zoom in" aria-label="Zoom in"><Plus size={18} /></button>
+        <button className="icon-btn map-zoom" onClick={() => zoom(1 / 1.5)} title="Zoom out" aria-label="Zoom out"><Minus size={18} /></button>
         <button className="icon-btn" aria-pressed={explore} onClick={() => setPanel(explore ? null : 'explore')} title="Find a place" aria-label="Find a place"><Search size={18} /></button>
         <button className="icon-btn" aria-pressed={panel === 'filters'} onClick={() => setPanel(panel === 'filters' ? null : 'filters')} title="Filters" aria-label="Filters">
           <SlidersHorizontal size={18} />{filterCount(s) > 0 && <b className="badge">{filterCount(s)}</b>}
@@ -121,6 +136,9 @@ export function VenueMap({ active = true, badge }: { active?: boolean; badge?: s
             <button key={m} role="menuitemradio" aria-checked={mode === m} onClick={() => { setMode(m); setPanel(null) }}>{label}</button>
           ))}
           <hr />
+          {/* phones hide the round +/− buttons; pinch needs a one-finger alternative */}
+          <button role="menuitem" className="menu-zoom" onClick={() => zoom(1.5)}>Zoom in</button>
+          <button role="menuitem" className="menu-zoom" onClick={() => zoom(1 / 1.5)}>Zoom out</button>
           <button role="menuitemcheckbox" aria-checked={legend} onClick={() => setLegend((v) => !v)}>Legend</button>
           <button role="menuitem" onClick={() => { setRefMap(true); setPanel(null) }}>Official festival map</button>
           <button role="menuitem" onClick={() => { setPanel(null); if (document.fullscreenElement) void document.exitFullscreen(); else void wrap.current?.requestFullscreen?.() }}>Full screen</button>

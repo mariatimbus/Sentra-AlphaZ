@@ -4,3 +4,7 @@ dist
 .env.*
 !.env.example
 .impeccable
+ios
+e2e
+test-results
+playwright-report

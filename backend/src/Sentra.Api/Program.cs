@@ -61,6 +61,7 @@ app.UseExceptionHandler(e => e.Run(async ctx =>
 }));
 app.UseCors();
 app.UseAuthentication();
+app.Use((ctx, next) => GuestView.ReadOnly(ctx, () => next(ctx)));
 app.UseAuthorization();
 
 using (var scope = app.Services.CreateScope())
