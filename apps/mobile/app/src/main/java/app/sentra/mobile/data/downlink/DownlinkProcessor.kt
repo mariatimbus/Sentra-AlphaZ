@@ -25,14 +25,16 @@ sealed interface DownlinkResult {
     data class IncidentChanged(val incidentId: String, val status: String) : DownlinkResult
     data object Message : DownlinkResult
     data class Ignored(val reason: String) : DownlinkResult {
-        // fără cheie încă sau ajuns stricat/incomplet: nu e vina hub-ului, vine din nou.
-        // O semnătură greșită, un mesaj expirat sau pentru altcineva sunt definitive.
-        override val retry: Boolean get() = reason == NO_HUB_KEY || reason.startsWith(BAD_RECORD)
+        // fără cheie încă, ajuns stricat/incomplet sau cu semnătura nepotrivită (un octet pierdut pe drum arată la fel
+        // ca un fals): se cere din nou de câteva ori. Nu e acceptat niciodată fără semnătură bună. Expirat sau pentru
+        // altcineva e definitiv.
+        override val retry: Boolean get() = reason == NO_HUB_KEY || reason == BAD_HUB_SIGNATURE || reason.startsWith(BAD_RECORD)
     }
 
     companion object {
         const val NO_HUB_KEY = "no_hub_key"
         const val BAD_RECORD = "bad_record"
+        const val BAD_HUB_SIGNATURE = "bad_hub_signature"
     }
 }
 
@@ -123,7 +125,7 @@ class DownlinkProcessor(
 
     private suspend fun handle(e: Envelope): DownlinkResult {
         val key = hubKey() ?: return DownlinkResult.Ignored(DownlinkResult.NO_HUB_KEY)
-        if (!key.verifies(e)) return DownlinkResult.Ignored("bad_hub_signature")
+        if (!key.verifies(e)) return DownlinkResult.Ignored(DownlinkResult.BAD_HUB_SIGNATURE)
         if (!e.eventId.equals(eventId, ignoreCase = true)) return DownlinkResult.Ignored("other_event")
         if (clock.instant().isAfter(Instant.parse(e.expiresAt))) return DownlinkResult.Ignored("expired")
         val p = JSONObject(e.payload)

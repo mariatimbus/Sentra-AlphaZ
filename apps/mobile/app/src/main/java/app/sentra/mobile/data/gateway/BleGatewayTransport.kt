@@ -206,7 +206,7 @@ class BleGatewayTransport(
     }
 
     private fun downlinkRequest(after: Long, mtu: Int): ByteArray =
-        ByteBuffer.allocate(6).putInt(after.toInt()).putShort((mtu - 3).toShort()).array()
+        ByteBuffer.allocate(6).putInt(after.toInt()).putShort(BleGateway.maxValue(mtu).toShort()).array()
 
     /** Pi 3 (Wi-Fi și BLE pe același radio) mai pierde cererea de conexiune: status 133. Reîncercăm de câteva ori. */
     private suspend fun connect(device: BluetoothDevice): GattSession {

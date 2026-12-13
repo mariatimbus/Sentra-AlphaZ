@@ -105,6 +105,7 @@ class HubForwarder:
 # ---------------------------------------------------------------- downlink: hub -> gateway -> phones
 DOWN_HEADER = 6  # [seq:u32][index:u8][count:u8]; count 0 = "done"
 DOWN_LIMIT = 20  # envelopes per transfer; the done frame says when there is more, and the phone pulls again
+MAX_VALUE = 512  # GATT caps an attribute value at 512 bytes; Android cuts longer notifications, whatever the MTU
 
 
 def done_frame(cursor: int, after: int, more: bool) -> bytes:
@@ -117,6 +118,7 @@ def downlink_frames(entries, after: int, chunk: int, now: float = None):
     """entries: [(seq, envelope_bytes[, expires_epoch])] oldest first. Frames for the live envelopes after `after`
     (at most DOWN_LIMIT), then a done frame. Expired envelopes are skipped: phones drop them anyway."""
     now = time.time() if now is None else now
+    chunk = max(1, min(chunk, MAX_VALUE - DOWN_HEADER))  # MTU 517 would allow 514-byte frames: Android keeps 512
     live = [e for e in entries if e[0] > after and (len(e) < 3 or e[2] > now)]
     cursor = after
     frames = []
