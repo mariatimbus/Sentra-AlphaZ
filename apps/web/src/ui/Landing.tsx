@@ -1,40 +1,79 @@
 // Public landing at / (also /about). The console lives at /app.
 // Public and static; it loads none of the console (no map, no auth).
-import { ArrowRight, MonitorSmartphone, RadioTower, Server, ShieldCheck, Smartphone } from 'lucide-react'
+// All copy is the team's pitch deck (SENTRA vs. radios), translated. Do not add claims that are not in it.
+import { ArrowRight, MonitorSmartphone, RadioTower, Server, Smartphone } from 'lucide-react'
+import type { CSSProperties } from 'react'
 import './landing.css'
 
+type Card = { tag: string; title: string; text: string; bad?: boolean }
+
+const WHY: Card[] = [
+  { tag: 'The problem', title: 'Signal drops when it is needed', text: 'In a crowd the mobile network jams. Messages sent over the internet stop arriving.', bad: true },
+  { tag: 'The solution', title: 'The staff’s own network', text: 'Phones and endpoints that send alerts directly, without the internet.' },
+  { tag: 'The result', title: 'The whole team knows within seconds', text: 'What happened, where, and who is responding, however crowded it is.' },
+]
+
+const NUMBERS: [string, string][] = [
+  ['~14×', 'cheaper'], ['~40 s', 'per incident, against ~90 s'], ['~€30k', 'for 5 days, against ~€425k'], ['~5 h', 'gained every day'],
+]
+
+// third value: the bar length, as a share of the larger of the two
+const VERSUS: { what: string; rows: [string, string, number][]; note?: string }[] = [
+  { what: 'Cost, 5 days', rows: [['Standard', '~€425k', 1], ['SENTRA', '~€30k', 30 / 425]], note: 'Standard: GPS radios, dispatch and staff. SENTRA: endpoints, servers and laptops.' },
+  { what: 'Time per incident', rows: [['Standard', '~90 s', 1], ['SENTRA', '~40 s', 40 / 90]], note: '~90 s is the most that is possible with radios alone.' },
+  { what: 'People connected', rows: [['Standard', '4,500', 1], ['SENTRA', '4,500+', 1]] },
+]
+
+const RADIO_COSTS: [string, string][] = [
+  ['4,500 radios', '€90k'], ['Multi-slot chargers (750 × 6)', '€67k'], ['Losses and breakage (~2%)', '€40k'], ['Dispatchers and charging point', '€30k'],
+  ['Repeaters, trunking, engineers', '€25k'], ['Headsets and microphones', '€22k'], ['ANCOM licences and transport', '€3k'],
+]
+const RADIO_UPGRADE: [string, string][] = [
+  ['Doubled channels (repeaters, dispatchers)', '€55k'], ['Radios with GPS', '€45k'], ['GPS dispatch software', '€30k'], ['Incident software and operators', '€15k'],
+]
+const SENTRA_COSTS: [string, string][] = [
+  ['8 dispatch laptops × ~€2k', '€16k'], ['200 ESP32 / Raspberry Pi endpoints × ~€25', '€5k'], ['Event licence', '€5k'], ['Edge hub (2 servers and UPS)', '€3k'],
+  ['Installation', '€1k'], ['Staff phones (their own)', '€0'],
+]
+
+const Costs = ({ rows }: { rows: [string, string][] }) => <ul>{rows.map(([what, sum]) => <li key={what}><span>{what}</span><b>{sum === '€0' ? sum : `~${sum}`}</b></li>)}</ul>
+
+const SCENARIOS: [string, string, string][] = [
+  ['Medical emergency, network jammed', 'The volunteer reports it. The nearest crew is alerted within seconds.', '~40 s, against ~90 s with radios'],
+  ['A zone loses its link', 'Phones in the zone carry on locally, through a Zone Hub, and sync when the link returns.', 'No incident lost'],
+  ['A long queue at a bar', 'SENTRA sees the queues from festival-goers’ location and sends staff to refill.', 'Refill decided by SENTRA, in time'],
+]
+
+const STEPS = [
+  ['Report', 'Volunteers send the incident from the app.'],
+  ['Live alert', 'All users are warned within seconds.'],
+  ['Respond', 'An available responder in the zone takes the incident.'],
+  ['Resolved', 'The status updates for the whole team.'],
+]
+
+// the signal goes out along the chain and the answer comes back the same way
 const PATH = [
-  { icon: Smartphone, name: 'Staff phone', text: 'A report or SOS, signed on the device.' },
-  { icon: RadioTower, name: 'Mesh & gateway', text: 'Bluetooth to a Raspberry Pi gateway, or the venue’s local Wi‑Fi.' },
-  { icon: Server, name: 'Edge hub', text: 'Keeps every incident and message on the venue’s own network.' },
-  { icon: MonitorSmartphone, name: 'Command center', text: 'A supervisor confirms, dispatches and escalates.' },
+  { icon: Smartphone, name: 'Staff phone', text: 'The incident is sent from the app.' },
+  { icon: RadioTower, name: 'Endpoint', text: 'Carries alerts directly, without the internet.' },
+  { icon: Server, name: 'Edge Hub', text: 'The server on site.' },
+  { icon: MonitorSmartphone, name: 'Dispatch laptop', text: 'A responder in the zone takes the incident.' },
 ]
 
-const FEATURES: [string, string][] = [
-  ['Photo → incident', 'On-device photo analysis suggests fire, a fight, a person down or a spill. Detected faces are obscured locally; staff review and send only the text report.'],
-  ['Live venue map', 'Incidents, responders, crowd forecast and mesh links on a 3D map of the grounds, with walking routes that keep to the paths.'],
-  ['Alerts that stay put', 'Critical alerts remain on screen through every filter until someone acknowledges them.'],
-  ['Dispatch', 'Responders ranked by role, availability and distance, with the reason each one was or was not suggested.'],
-  ['Team chat', 'Department channels and direct messages, relayed through the hub.'],
-  ['Wristband sign-in', 'Staff confirm who they are with an NFC wristband before they can act.'],
-  ['Insights and black box', 'Response times from the audit log, and every change replayable with who made it.'],
-  ['What-if', 'Try a closure or a surge on a copy of the situation; the real data is never touched.'],
-  ['Verifiable export', 'Reports carry a SHA-256 of their own contents, so a changed file fails the check.'],
+const FACTS = [
+  ['Within seconds', 'from message to delivery'],
+  ['Everyone signed in', 'warned in real time'],
+  ['Several types', 'of incidents, each with its own alert'],
 ]
 
-const TESTED = [
-  'Automated tests for the console and the backend.',
-  'On one local network: a report filed through the API appears live on the console, and is assigned and escalated there.',
-  'Walking routes are checked never to cross buildings, lawns or seating islands.',
-  'Exported reports are checked to fail verification after any edit.',
+const NETWORK: Card[] = [
+  { tag: 'Who it is for', title: 'Volunteers and response crews', text: 'Incidents, assignments and statuses, not conversations between friends.' },
+  { tag: 'Without internet', title: 'Autonomous Zone Mode', text: 'Phones in the zone pick a Zone Hub over Bluetooth and handle incidents locally.' },
+  { tag: 'Nothing lost', title: 'Sync on return', text: 'When the connection returns, everything created offline reaches the centre, without duplicates.' },
 ]
-const NOT_YET = [
-  'SENTRA has not been used at a real event.',
-  'Crowd figures, incidents and staff positions in the demo are simulated.',
-  'The venue map is our own approximation of the festival’s public map, not a site plan.',
-  'Bluetooth range and mesh behaviour have not been measured at festival scale.',
-  'Phones, hub, AI engine and console have not yet been run together end to end.',
-]
+
+const Cards = ({ cards }: { cards: Card[] }) => (
+  <div className="l-cards">{cards.map(({ tag, title, text, bad }) => <div key={title}><em className={bad ? 'is-bad' : undefined}>{tag}</em><h3>{title}</h3><p>{text}</p></div>)}</div>
+)
 
 export function Landing() {
   return (
@@ -46,81 +85,102 @@ export function Landing() {
 
       <main>
         <section className="l-hero">
-          <h1>Emergency coordination built for when the network drops.</h1>
-          <p className="l-lead">
-            SENTRA links festival staff phones to a hub on site over Bluetooth and local Wi‑Fi, so supervisors can follow incidents,
-            send responders and reach their teams without the public internet. It is a hackathon prototype, shown here on
-            Beach, Please! at Nibiru, Costinești, with simulated data.
-          </p>
-          <p className="l-actions">
-            <a className="btn btn--primary btn--big" href="/app">Open the console<ArrowRight size={18} /></a>
-            <a className="btn btn--big" href="#evidence">What has been tested</a>
-          </p>
-          <figure className="l-shot">
+          <figure className="l-map">
             <picture>
-              <source media="(max-width: 640px)" srcSet="/landing/console-map.jpg" width={1000} height={880} />
-              <img src="/landing/console.jpg" width={1920} height={1146} alt="The SENTRA command center: a 3D map of the festival grounds with incident beacons, and a side panel with the incident queue, an AI proposal awaiting confirmation and ranked responders." />
+              <source media="(max-width: 860px)" srcSet="/landing/console-map.jpg" width={1000} height={880} />
+              <img src="/landing/console.jpg" width={1920} height={1146} alt="The SENTRA console with a 3D map of the festival grounds." />
             </picture>
-            <figcaption>The command center with simulated incidents. Every demo screen is labelled <b>SIMULATION</b>.</figcaption>
           </figure>
+          <div className="l-pitch">
+            <h1>SENTRA<span>.</span></h1>
+            <p className="l-lead">The festival’s safety and response network, built for volunteers and response crews.</p>
+            <p className="l-actions">
+              <a className="btn btn--primary btn--big" href="/app">Open the console<ArrowRight size={18} /></a>
+              <a className="btn btn--big" href="#cost-h">SENTRA vs. radios</a>
+            </p>
+            <p className="l-team">HackStage.AI · Team AlphaZ</p>
+          </div>
         </section>
 
-        <section className="l-demo" aria-labelledby="demo-h">
-          <h2 id="demo-h">SENTRA on two phones</h2>
-          <p>Watch the venue map, incident details and team chat in the mobile interface. Recorded from the app in guest mode, with simulated data.</p>
-          <video controls playsInline preload="none" poster="/demo/two-phones-poster.png" width={1920} height={1080} aria-label="SENTRA demo with two phone screens">
-            <source src="/demo/sentra-two-phones.mp4" type="video/mp4" />
-            <a href="/demo/sentra-two-phones.mp4">Download the demo video</a>
-          </video>
-          <p className="l-note">A browser recording in phone frames. This does not demonstrate Bluetooth or message transmission between physical devices.</p>
+        <section className="l-strip" aria-label="SENTRA in numbers">
+          <dl className="l-numbers">
+            {NUMBERS.map(([value, label]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+          <p>Estimates · 5-day rental for the whole staff · times to be validated by testing</p>
         </section>
 
-        <section className="l-path" aria-labelledby="path-h">
-          <h2 id="path-h">How a report reaches the supervisor</h2>
+        <section aria-labelledby="why-h">
+          <h2 id="why-h">Safety cannot depend on signal.</h2>
+          <Cards cards={WHY} />
+          <p className="l-banner"><b>In an emergency, every second counts</b>SENTRA makes sure information always reaches the right person.</p>
+        </section>
+
+        <section aria-labelledby="cost-h">
+          <h2 id="cost-h">The full traditional setup vs. SENTRA</h2>
+          <div className="l-bars">
+            {VERSUS.map(({ what, rows, note }) => (
+              <div key={what}>
+                <h3>{what}</h3>
+                {rows.map(([who, value, share]) => (
+                  <p key={who} className={who === 'SENTRA' ? 'is-us' : undefined}><span>{who}</span><i style={{ '--share': share } as CSSProperties} /><b>{value}</b></p>
+                ))}
+                {note && <small>{note}</small>}
+              </div>
+            ))}
+          </div>
+          <p className="l-banner"><b>~5 hours gained every day</b>Even against the best standard setup: 50 s × 359 medical cases in one day (2026).</p>
+        </section>
+
+        <section aria-labelledby="break-h">
+          <h2 id="break-h">Cost breakdown</h2>
+          <div className="l-cols">
+            <div><h3>Standard setup · ~€425k</h3><Costs rows={RADIO_COSTS} /><h4>Upgrade to reach ~90 s per incident</h4><Costs rows={RADIO_UPGRADE} /></div>
+            <div className="is-us"><h3>SENTRA · ~€30k</h3><Costs rows={SENTRA_COSTS} /></div>
+          </div>
+          <p className="l-banner"><b>~14× cheaper</b>And ~2× faster · ~€24k of hardware reusable at later events.</p>
+          <p className="l-note">Estimates · 5-day rental · endpoints: median between ~400 (empty festival) and ~2 (full mesh between phones)</p>
+        </section>
+
+        <section aria-labelledby="steps-h">
+          <h2 id="steps-h">From incident to intervention, in real time</h2>
+          <ol className="l-steps">{STEPS.map(([title, text]) => <li key={title}><h3>{title}</h3><p>{text}</p></li>)}</ol>
+          <dl className="l-facts">{FACTS.map(([value, label]) => <div key={value}><dt>{value}</dt><dd>{label}</dd></div>)}</dl>
+        </section>
+
+        <section aria-labelledby="path-h">
+          <h2 id="path-h">From the phone to the server, and back</h2>
+          <p className="l-legend"><span>Report →</span><span>← Alert and status</span></p>
           <ol className="l-flow">
-            {PATH.map(({ icon: Icon, name, text }) => (
-              <li key={name}><span className="l-node"><Icon size={22} strokeWidth={1.75} /></span><h3>{name}</h3><p>{text}</p></li>
+            {PATH.map(({ icon: Icon, name, text }, i) => (
+              <li key={name} style={{ '--i': i } as CSSProperties}>
+                <span className="l-node"><Icon size={24} strokeWidth={1.75} /></span>
+                {i < PATH.length - 1 && <span className="l-link" aria-hidden><i /><i /></span>}
+                <h3>{name}</h3><p>{text}</p>
+              </li>
             ))}
           </ol>
-          <p className="l-note">Nothing on this path needs the public internet. When the hub is out of reach, phones keep reports in an outbox and retry.</p>
         </section>
 
-        <section className="l-ai" aria-labelledby="ai-h">
-          <div>
-            <h2 id="ai-h">The AI proposes. A person decides.</h2>
-            <p>
-              An AI engine on the hub reads each report and suggests a category, a priority and who to send. The console shows how
-              sure it is and what information is missing. Nothing it suggests takes effect until a supervisor confirms or overrides it.
-            </p>
-          </div>
-          <div className="l-never">
-            <h3>It never</h3>
-            <ul>
-              <li>assigns a responder on its own</li>
-              <li>closes an incident</li>
-              <li>hides the original message</li>
-              <li>stands in the way of a manual report or an SOS</li>
-            </ul>
-          </div>
+        <section aria-labelledby="not-chat-h">
+          <h2 id="not-chat-h">Not a chat. A response network.</h2>
+          <Cards cards={NETWORK} />
+          <p className="l-banner"><b>Phones + endpoints + Edge Hub</b>A network that does not go down with the festival’s internet.</p>
         </section>
 
-        <section className="l-features" aria-labelledby="feat-h">
-          <h2 id="feat-h">In the console</h2>
-          <dl>{FEATURES.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
+        <section aria-labelledby="bp-h">
+          <h2 id="bp-h">Ready to set up at Beach, Please!</h2>
+          <div className="l-cards">{SCENARIOS.map(([title, text, outcome], i) => <div key={title}><span className="l-num">{i + 1}</span><h3>{title}</h3><p>{text}</p><p className="l-outcome">{outcome}</p></div>)}</div>
+          <p className="l-note"><b>On the ground:</b> ~200 ESP32 endpoints · Edge Hub and dispatch laptops · the staff’s phones · reused all NIBIRU season</p>
         </section>
 
-        <section className="l-evidence" id="evidence" aria-labelledby="ev-h">
-          <h2 id="ev-h">What has been tested, and what has not</h2>
-          <div className="l-cols">
-            <div className="is-yes"><h3><ShieldCheck size={18} />Tested by the team</h3><ul>{TESTED.map((t) => <li key={t}>{t}</li>)}</ul></div>
-            <div className="is-no"><h3>Not yet</h3><ul>{NOT_YET.map((t) => <li key={t}>{t}</li>)}</ul></div>
-          </div>
+        <section className="l-cta" aria-labelledby="cta-h">
+          <h2 id="cta-h">The festival’s safety, even without signal.</h2>
+          <a className="btn btn--big" href="/app">Open the console<ArrowRight size={18} /></a>
         </section>
       </main>
 
       <footer className="l-foot">
-        <p>SENTRA is an independent hackathon project, not an official Beach, Please! service. The venue layout and all data shown are for demonstration.</p>
-        <a className="btn" href="/app">Open the console<ArrowRight size={16} /></a>
+        <p>Team AlphaZ · HackStage.AI</p>
       </footer>
     </div>
   )
