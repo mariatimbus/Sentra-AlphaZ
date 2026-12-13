@@ -47,7 +47,9 @@ The phone marks its message `relayed` on `accepted`, `duplicate` or `queued`, an
 
 The gateway long-polls `GET /api/gateway/outbox` ([gateway.md](gateway.md)) and keeps the recent envelopes in memory (needs `--key`, the gateway's HMAC key file).
 
-The phone keeps one connection open, subscribes to `result` and `downlink`, then writes `[after:u32][chunk:u16]` to `downlink` (`after` = last seq it has, `chunk` = MTU − 3). The gateway notifies, on `downlink`, frames `[seq:u32][index:u8][count:u8][slice]` for every envelope after `after` (at most 20), then a done frame with `count` 0 whose `seq` is the phone's new cursor. From then on, new envelopes are pushed as soon as the hub has them, followed by a done frame. Uplink sends go over the same connection.
+The phone keeps one connection open, subscribes to `result` and `downlink`, then writes `[after:u32][chunk:u16]` to `downlink` (`after` = last seq it has, `chunk` = MTU − 3). The gateway notifies, on `downlink`, frames `[seq:u32][index:u8][count:u8][slice]` for every live (not expired) envelope after `after` (at most 20), then a done frame `[seq:u32][0][0][from:u32][more:u8]`: every live envelope in (`from`, `seq`] was sent, and `more` = 1 when the gateway has more after `seq`. From then on, new envelopes are pushed as soon as the hub has them, followed by a done frame. Uplink sends go over the same connection.
+
+The done frame is the phone's acknowledgement point. The phone moves its cursor to `seq` only when `from` ≤ its cursor (no gap: a push can start after messages this phone never got) and every envelope in the batch was stored or dropped for good (bad hub signature, expired, not for it). Otherwise, and whenever `more` is 1, it writes a new request from its cursor. An envelope that arrived incomplete, or before the phone had the hub key, is asked for again; one that keeps arriving broken is skipped after 3 tries. Old gateways send a 6-byte done frame; phones then treat the batch as starting at their cursor.
 
 The phone keeps `message` envelopes for a channel or for itself and drops duplicates by `message_id`. Not yet: the phone does not verify the hub's ECDSA signature.
 

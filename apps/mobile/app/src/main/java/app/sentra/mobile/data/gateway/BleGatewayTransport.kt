@@ -50,7 +50,16 @@ class BleGatewayTransport(
     private val mutex = Mutex()
     private var transferId = Random.nextInt(0, 0x10000)
 
-    override suspend fun send(envelope: Envelope): SendOutcome = mutex.withLock {
+    override suspend fun send(envelope: Envelope): SendOutcome {
+        // la pornire, downlink-ul tocmai se conectează: îl așteptăm în loc să deschidem a doua conexiune,
+        // care ar ține mutex-ul (scanare + conectare) și ar întârzia abonarea la downlink
+        if (live == null && listenerStarting) {
+            withTimeoutOrNull(LISTENER_WAIT_MS) { while (live == null && listenerStarting) delay(200) }
+        }
+        return mutex.withLock { sendLocked(envelope) }
+    }
+
+    private suspend fun sendLocked(envelope: Envelope): SendOutcome {
         val config = settings.load()
         val signer = settings.signer()
         if (!config.hasKey || signer == null) return SendOutcome.Retry("not_configured")
@@ -103,6 +112,7 @@ class BleGatewayTransport(
 
     /** Conexiunea ținută deschisă de listen(); send() o folosește și el, fiindcă Samsung nu mai vede în scanare un gateway deja conectat. */
     @Volatile private var live: GattSession? = null
+    @Volatile private var listenerStarting = false
     private var liveMtu = 23
 
     /**
@@ -114,7 +124,9 @@ class BleGatewayTransport(
         after: () -> Long,
         onEnvelope: suspend (seq: Long, json: String) -> Unit,
         onLost: suspend (seq: Long) -> Unit,
-        onDone: suspend (seq: Long) -> Boolean,
+        /** Cadrul „gata” [seq][0][0][from:u32][more:u8] (from/more lipsesc la gateway-uri vechi). Întoarce peste cât timp
+         *  să cerem din nou de la cursor, sau null dacă nu e nevoie. */
+        onDone: suspend (seq: Long, from: Long?, more: Boolean) -> Long?,
         needHubKey: () -> Boolean = { false },
         onHubKey: (String) -> Unit = {},
         onConnected: (String) -> Unit = {},
@@ -122,8 +134,13 @@ class BleGatewayTransport(
         if (!hasPermissions(context)) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) return
-        val device = runCatching { findGateway(adapter) }.getOrNull() ?: return
-        val session = mutex.withLock { runCatching { connect(device) }.getOrNull() } ?: return
+        listenerStarting = true
+        val device = runCatching { findGateway(adapter) }.getOrNull()
+        val session = device?.let { d -> mutex.withLock { runCatching { connect(d) }.getOrNull() } }
+        if (device == null || session == null) {
+            listenerStarting = false
+            return
+        }
         try {
             mutex.withLock {
                 val mtu = session.requestMtu(517)
@@ -136,6 +153,7 @@ class BleGatewayTransport(
                 liveMtu = mtu
                 live = session
             }
+            listenerStarting = false
             onConnected(device.name ?: "gateway")
             val buffer = ByteArrayOutputStream()
             var expected = 0
@@ -155,8 +173,11 @@ class BleGatewayTransport(
                 }
                 if (count == 0) { // „gata”: dacă ceva n-a mers, cerem din nou de la cursor
                     lastLost = -1L
-                    if (!onDone(seq)) {
-                        delay(REPULL_DELAY_MS)
+                    val from = if (f.size >= 11) ByteBuffer.wrap(f, 6, 4).int.toLong() and 0xFFFFFFFFL else null
+                    val more = f.size >= 11 && f[10].toInt() != 0
+                    val wait = onDone(seq, from, more)
+                    if (wait != null) {
+                        delay(maxOf(wait, MIN_REPULL_MS))
                         mutex.withLock {
                             if (needHubKey()) runCatching { session.read(BleGateway.HUB_KEY) }.getOrNull()
                                 ?.toString(Charsets.UTF_8)?.takeIf { it.contains("BEGIN PUBLIC KEY") }?.let(onHubKey)
@@ -179,6 +200,7 @@ class BleGatewayTransport(
             return
         } finally {
             live = null
+            listenerStarting = false
             session.close()
         }
     }
@@ -391,7 +413,8 @@ class BleGatewayTransport(
     companion object {
         private const val SCAN_TIMEOUT_MS = 8_000L
         private const val GATEWAY_NAME_PREFIX = "SENTRA-GW"
-        private const val REPULL_DELAY_MS = 3_000L
+        private const val MIN_REPULL_MS = 300L
+        private const val LISTENER_WAIT_MS = 20_000L
         private const val CONNECT_TIMEOUT_MS = 15_000L
         private const val OP_TIMEOUT_MS = 5_000L
         private const val RESULT_TIMEOUT_MS = 10_000L

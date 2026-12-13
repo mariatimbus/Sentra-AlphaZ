@@ -63,39 +63,48 @@ class DownlinkProcessor(
     private val failures = HashMap<Long, Int>()
     private var stalls = 0
 
-    /** record = {"seq", "envelope"}, exact ce trimite gateway-ul pe `downlink` sau hub-ul în `entries`. */
-    suspend fun process(record: JSONObject): DownlinkResult = lock.withLock {
+    /** Ce face telefonul după cadrul „gata” al gateway-ului. */
+    enum class Next { WAIT, PULL_NOW, PULL_LATER }
+
+    /**
+     * record = {"seq", "envelope"}, exact ce trimite gateway-ul pe `downlink` sau hub-ul în `entries`.
+     * `advance` = înregistrarea vine imediat după cursor (răspunsul hub-ului la `after`), deci cursorul poate trece de ea.
+     * Pe BLE e false: un push poate începe după o gaură, așa că acolo doar cadrul „gata” mută cursorul.
+     */
+    suspend fun process(record: JSONObject, advance: Boolean = true): DownlinkResult = lock.withLock {
         val seq = record.optLong("seq", -1)
         val result = runCatching { handle(Envelope.fromJson(record.getJSONObject("envelope"))) }
             .getOrElse { DownlinkResult.Ignored("${DownlinkResult.BAD_RECORD}: ${it.message}") }
-        track(seq, result)
+        track(seq, result, advance)
         result
     }
 
     /** Envelope ajuns incomplet (cadru BLE pierdut sau JSON stricat): trebuie cerut din nou. */
-    suspend fun lost(seq: Long) = lock.withLock { track(seq, DownlinkResult.Ignored(DownlinkResult.BAD_RECORD)) }
+    suspend fun lost(seq: Long) = lock.withLock { track(seq, DownlinkResult.Ignored(DownlinkResult.BAD_RECORD), advance = false) }
 
     /**
-     * Gateway-ul a terminat de trimis tot până la `seq`. Întoarce false dacă ceva n-a reușit și trebuie cerut din nou
-     * de la cursor; atunci cursorul rămâne pe loc, ca nimic să nu fie sărit.
+     * Cadrul „gata”: gateway-ul a trimis tot ce e viu în (from, seq]. Cursorul (= confirmarea) trece la `seq` doar dacă
+     * lotul începe la sau înainte de cursor și tot ce a venit a fost salvat; altfel cerem din nou de la cursor.
+     * `from` lipsește la gateway-urile vechi: atunci lotul e luat ca începând de la cursor, ca înainte.
      */
-    suspend fun caughtUp(seq: Long): Boolean = lock.withLock {
+    suspend fun caughtUp(seq: Long, from: Long? = null, more: Boolean = false): Next = lock.withLock {
         if (pendingFrom != null) {
             // fără cheie așteptăm oricât; altfel, dacă envelope-ul nu mai vine (ieșit din memoria gateway-ului), îl sărim
-            if (hubKey() == null || ++stalls < MAX_TRIES) return@withLock false
+            if (hubKey() == null || ++stalls < MAX_TRIES) return@withLock Next.PULL_LATER
             pendingFrom = null
             failures.clear()
         }
         stalls = 0
+        if (from != null && from > cursor.get()) return@withLock Next.PULL_NOW // lot început după o gaură
         if (seq > cursor.get()) cursor.set(seq)
-        true
+        if (more) Next.PULL_NOW else Next.WAIT
     }
 
     /**
      * Cursorul avansează doar peste envelope-uri tratate definitiv (salvate, duplicate, respinse pentru semnătură etc.).
      * Unul stricat pe drum e reîncercat de câteva ori, apoi sărit, ca să nu blocheze tot ce vine după el.
      */
-    private fun track(seq: Long, result: DownlinkResult) {
+    private fun track(seq: Long, result: DownlinkResult, advance: Boolean) {
         if (seq < 0) return
         val waitingForKey = result is DownlinkResult.Ignored && result.reason == DownlinkResult.NO_HUB_KEY
         val retry = result.retry && (waitingForKey || (failures.merge(seq, 1, Int::plus) ?: 0) < MAX_TRIES)
@@ -105,7 +114,7 @@ class DownlinkProcessor(
         }
         failures.remove(seq)
         if (pendingFrom == seq) pendingFrom = null
-        if (pendingFrom == null && seq > cursor.get()) cursor.set(seq)
+        if (advance && pendingFrom == null && seq > cursor.get()) cursor.set(seq)
     }
 
     private companion object {
