@@ -1,0 +1,137 @@
+package app.sentra.mobile.data.downlink
+
+import app.sentra.mobile.data.ChatRepository
+import app.sentra.mobile.data.IncidentRepository
+import app.sentra.mobile.data.db.MessageDao
+import app.sentra.mobile.data.db.MessageEntity
+import app.sentra.mobile.data.gateway.Envelope
+import app.sentra.mobile.data.gateway.HubKey
+import app.sentra.mobile.data.model.DeliveryState
+import app.sentra.mobile.data.model.DemoData
+import app.sentra.mobile.data.transport.MessageTransport
+import app.sentra.mobile.data.transport.SendOutcome
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+/** Date reale: un mesaj trimis din consola web pe #general, semnat de hub-ul de pe laptop (resources/downlink). */
+class ChannelMessageDownlinkTest {
+    private fun resource(name: String) = javaClass.classLoader!!.getResource("downlink/$name")!!.readText()
+    private val record = JSONObject(resource("channel-message.json"))
+    private val envelope = record.getJSONObject("envelope")
+    private val hubKey = HubKey.parse(resource("live-hub-key.txt"))
+    private val clock = FixedClock(Instant.parse(envelope.getString("created_at")).plusSeconds(1))
+    private val ioana = DemoData.identities.first { it.id.endsWith("0301") }
+    private val noTransport = object : MessageTransport {
+        override suspend fun send(envelope: Envelope) = SendOutcome.Retry("no_path")
+    }
+    private val rows = mutableListOf<MessageEntity>()
+    private val dao = object : MessageDao {
+        override suspend fun insert(message: MessageEntity): Long =
+            if (rows.any { it.eventId == message.eventId && it.id == message.id }) -1 else { rows += message; 1 }
+        override suspend fun insertAll(messages: List<MessageEntity>) = messages.forEach { insert(it) }
+        override suspend fun count() = rows.size
+        override suspend fun get(eventId: String, id: String) = rows.firstOrNull { it.eventId == eventId && it.id == id }
+        override fun observeEvent(eventId: String) = emptyFlow<List<MessageEntity>>()
+        override fun observeChannel(eventId: String, channelId: String) = emptyFlow<List<MessageEntity>>()
+        override fun observeDirect(eventId: String, me: String, peer: String) = emptyFlow<List<MessageEntity>>()
+        override suspend fun dueOutbox(eventId: String, me: String, now: Instant, limit: Int) = emptyList<MessageEntity>()
+        override suspend fun setState(eventId: String, id: String, state: DeliveryState, hubPersisted: Boolean, lastError: String?) = Unit
+        override suspend fun scheduleRetry(eventId: String, id: String, attempts: Int, nextAttemptAt: Instant, lastError: String?) = Unit
+        override suspend fun deleteFinishedBefore(eventId: String, cutoff: Instant) = 0
+    }
+    private val cursor = MemCursor()
+
+    private fun processor(key: HubKey? = hubKey) = DownlinkProcessor(
+        me = ioana, hubKey = { key },
+        incidents = IncidentRepository(FakeIncidentDao(), noTransport, ioana, clock = clock),
+        chat = ChatRepository(dao, noTransport, ioana, clock = clock),
+        cursor = cursor, clock = clock,
+    )
+
+    /** Exact ce primește telefonul prin BLE: doar envelope-ul, cu seq din cadru. */
+    private fun bleRecord() = JSONObject().put("seq", record.getLong("seq")).put("envelope", JSONObject(envelope.toString()))
+
+    @Test fun webChannelMessageIsVerifiedAndStored() = runBlocking {
+        val r = processor().process(bleRecord())
+        assertEquals(DownlinkResult.Message, r)
+        val m = rows.single().toModel()
+        assertEquals(envelope.getString("message_id"), m.id)
+        assertEquals(JSONObject(envelope.getString("payload")).getString("body"), m.body)
+        assertEquals(DeliveryState.DELIVERED, m.deliveryState)
+        assertEquals(record.getLong("seq"), cursor.value)
+    }
+
+    @Test fun cursorStaysPutWhenTheHubKeyIsMissing() = runBlocking {
+        val r = processor(key = null).process(bleRecord())
+        assertEquals(DownlinkResult.Ignored("no_hub_key"), r)
+        assertTrue(r.retry)
+        assertEquals(0L, cursor.value) // nu sărim mesajul: vine din nou după ce avem cheia
+    }
+
+    @Test fun cursorStaysPutWhenTheRecordIsBroken() = runBlocking {
+        val r = processor().process(JSONObject().put("seq", 5).put("envelope", JSONObject().put("type", "message")))
+        assertTrue(r.retry)
+        assertEquals(0L, cursor.value)
+    }
+
+    @Test fun doneFrameDoesNotSkipAnEnvelopeThatWaitsForTheKey() = runBlocking {
+        var key: HubKey? = null
+        val p = DownlinkProcessor(
+            me = ioana, hubKey = { key },
+            incidents = IncidentRepository(FakeIncidentDao(), noTransport, ioana, clock = clock),
+            chat = ChatRepository(dao, noTransport, ioana, clock = clock),
+            cursor = cursor, clock = clock,
+        )
+        val seq = record.getLong("seq")
+        p.process(bleRecord())
+        repeat(5) { assertFalse(p.caughtUp(seq)) } // fără cheie nu sărim niciodată
+        assertEquals(0L, cursor.value)
+        key = hubKey // cheia sosește, gateway-ul retrimite
+        assertEquals(DownlinkResult.Message, p.process(bleRecord()))
+        assertTrue(p.caughtUp(seq))
+        assertEquals(seq, cursor.value)
+        assertEquals(1, rows.size)
+    }
+
+    @Test fun lostFramesAreAskedAgainThenTheMessageArrives() = runBlocking {
+        val p = processor()
+        val seq = record.getLong("seq")
+        p.lost(seq)
+        assertFalse(p.caughtUp(seq)) // cere din nou de la cursor
+        assertEquals(0L, cursor.value)
+        assertEquals(DownlinkResult.Message, p.process(bleRecord()))
+        assertTrue(p.caughtUp(seq))
+        assertEquals(seq, cursor.value)
+    }
+
+    @Test fun anEnvelopeThatNeverArrivesWholeIsSkippedAfterAFewTries() = runBlocking {
+        val p = processor()
+        repeat(3) { p.lost(41) }
+        assertTrue(p.caughtUp(42)) // nu blochează pentru totdeauna ce vine după
+        assertEquals(42L, cursor.value)
+    }
+
+    @Test fun laterMessagesDoNotMoveTheCursorPastAnEarlierFailure() = runBlocking {
+        val p = processor()
+        val seq = record.getLong("seq")
+        p.lost(seq - 1)
+        assertEquals(DownlinkResult.Message, p.process(bleRecord())) // salvat, dar cursorul rămâne înainte de seq-1
+        assertEquals(0L, cursor.value)
+        assertFalse(p.caughtUp(seq))
+    }
+
+    @Test fun forgedMessageIsDroppedForGoodAndCursorMovesOn() = runBlocking {
+        val bad = bleRecord()
+        bad.getJSONObject("envelope").put("payload", "{\"body\":\"forged\"}")
+        val r = processor().process(bad)
+        assertEquals(DownlinkResult.Ignored("bad_hub_signature"), r)
+        assertTrue(rows.isEmpty())
+        assertEquals(record.getLong("seq"), cursor.value) // respins definitiv, nu se cere din nou
+    }
+}
