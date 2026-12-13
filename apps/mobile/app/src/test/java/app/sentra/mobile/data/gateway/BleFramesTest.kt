@@ -13,10 +13,15 @@ class BleFramesTest {
         val frames = BleGateway.split(data, transferId = 0xABCD, mtu = 517)
         assertEquals(3, frames.size)
         frames.forEachIndexed { i, f ->
-            assertTrue(f.size <= 517 - 3)
+            assertTrue(f.size <= BleGateway.MAX_VALUE) // GATT: Android taie valorile mai lungi de 512
             assertEquals(0xAB.toByte(), f[0]); assertEquals(0xCD.toByte(), f[1])
             assertEquals(i.toByte(), f[2]); assertEquals(3.toByte(), f[3])
         }
+    }
+
+    @Test fun downlinkAndUplinkValuesStayWithin512AtMtu517() {
+        assertEquals(512, BleGateway.maxValue(517))
+        assertEquals(182, BleGateway.maxValue(185))
     }
 
     @Test fun reassembledEqualsOriginal() {

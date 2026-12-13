@@ -157,12 +157,34 @@ class ChannelMessageDownlinkTest {
         assertEquals(7L, cursor.value)
     }
 
-    @Test fun forgedMessageIsDroppedForGoodAndCursorMovesOn() = runBlocking {
+    @Test fun forgedMessageIsNeverStoredAndIsSkippedAfterAFewTries() = runBlocking {
         val bad = bleRecord()
         bad.getJSONObject("envelope").put("payload", "{\"body\":\"forged\"}")
-        val r = processor().process(bad)
-        assertEquals(DownlinkResult.Ignored("bad_hub_signature"), r)
-        assertTrue(rows.isEmpty())
-        assertEquals(record.getLong("seq"), cursor.value) // respins definitiv, nu se cere din nou
+        val p = processor()
+        val seq = record.getLong("seq")
+        repeat(2) {
+            assertEquals(DownlinkResult.Ignored("bad_hub_signature"), p.process(bad, advance = false))
+            assertEquals(DownlinkProcessor.Next.PULL_LATER, p.caughtUp(seq)) // poate fi doar stricat pe drum: încă o dată
+        }
+        assertEquals(DownlinkResult.Ignored("bad_hub_signature"), p.process(bad, advance = false))
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(seq)) // a treia oară: sărit, ca să nu blocheze
+        assertTrue(rows.isEmpty()) // niciodată salvat fără semnătura hub-ului
+        assertEquals(seq, cursor.value)
+    }
+
+    /** Ce s-a văzut pe A56: cadre de 514 octeți tăiate de Android la 512, deci 2 octeți lipsă din semnătură. */
+    @Test fun envelopeCutAtTheFrameBoundaryIsAskedAgainNotAcknowledged() = runBlocking {
+        val whole = envelope.toString()
+        val cut = whole.substring(0, 506) + whole.substring(508)
+        val p = processor()
+        val seq = record.getLong("seq")
+        val r = runCatching { JSONObject(cut) }.getOrNull()?.let { p.process(JSONObject().put("seq", seq).put("envelope", it), advance = false) }
+            ?: run { p.lost(seq); null }
+        assertTrue(r == null || r.retry)
+        assertEquals(DownlinkProcessor.Next.PULL_LATER, p.caughtUp(seq))
+        assertEquals(0L, cursor.value)
+        assertEquals(DownlinkResult.Message, p.process(bleRecord(), advance = false)) // retrimis întreg
+        assertEquals(DownlinkProcessor.Next.WAIT, p.caughtUp(seq))
+        assertEquals(1, rows.size)
     }
 }

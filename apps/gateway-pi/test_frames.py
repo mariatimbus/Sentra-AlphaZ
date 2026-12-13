@@ -98,6 +98,13 @@ class DownlinkFramesTest(unittest.TestCase):
         rest = downlink_frames(entries, after=24, chunk=10)
         self.assertEqual(rest[-1], done_frame(30, after=24, more=False))
 
+    def test_frames_never_exceed_the_512_byte_gatt_value_limit(self):
+        # a phone at MTU 517 asks for 514 - 6: Android would cut the frame to 512 and the hub signature would fail
+        data = bytes(range(256)) * 4
+        frames = downlink_frames([(1, data)], after=0, chunk=508)
+        self.assertTrue(all(len(f) <= 512 for f in frames))
+        self.assertEqual(b"".join(f[6:] for f in frames[:-1]), data)
+
     def test_expired_envelopes_are_skipped_but_the_cursor_moves_past_them(self):
         entries = [(1, b"old", 100.0), (2, b"live", 300.0), (3, b"old2", 100.0)]
         frames = downlink_frames(entries, after=0, chunk=10, now=200.0)
