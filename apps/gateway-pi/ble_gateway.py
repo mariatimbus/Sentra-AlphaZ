@@ -28,6 +28,7 @@ RESULT = "39530003-996d-4089-838b-bbf647d690c1"
 DOWNLINK = "39530004-996d-4089-838b-bbf647d690c1"  # phone writes [after:u32][chunk:u16], gateway notifies frames
 HUB_KEY = "39530006-996d-4089-838b-bbf647d690c1"  # read: hub public key (PEM), so phones can verify downlink offline
 RETRY_S = 10
+PUSH_MIN_CHUNK = 176  # fits an MTU of 185 (iPhone, older Androids); Android asks for 517
 
 log = logging.getLogger("sentra-gw")
 
@@ -83,7 +84,9 @@ async def main(a):
         if uuid == DOWNLINK and len(value) >= 6:
             after, chunk = int.from_bytes(value[0:4], "big"), int.from_bytes(value[4:6], "big")
             chunk = max(1, chunk - DOWN_HEADER)
-            push_chunk[:] = [min(push_chunk + [chunk])]
+            # floor: one device with a tiny MTU (e.g. a laptop test) must not shrink pushes for every phone until
+            # restart; such a device still gets whole messages on its own pull, which uses its chunk
+            push_chunk[:] = [min(push_chunk + [max(chunk, PUSH_MIN_CHUNK)])]
             asyncio.run_coroutine_threadsafe(send_down(after, chunk), loop)
             return
         if uuid != INBOX:
