@@ -17,12 +17,19 @@ object BleGateway {
     /** GATT limitează o valoare la 512 octeți; Android taie ce e mai lung, oricât de mare e MTU-ul (517 ar permite 514). */
     const val MAX_VALUE = 512
 
-    /** Cea mai mare valoare care încape într-o scriere/notificare la MTU-ul dat. */
+    /**
+     * Scrierile spre gateway: BlueZ de pe Pi refuză peste 510 octeți (Invalid Attribute Value Length, măsurat la
+     * MTU 517), deși GATT permite 512. 500 lasă o marjă. Un plic de mesaj are ~490 de octeți fără text, deci fără
+     * asta orice text de peste ~17 caractere era refuzat.
+     */
+    const val MAX_WRITE = 500
+
+    /** Cea mai mare notificare pe care o primim la MTU-ul dat (downlink). */
     fun maxValue(mtu: Int): Int = minOf(mtu - 3, MAX_VALUE)
 
-    /** Cadre [transfer_id:u16][index:u8][count:u8][bucată]; fiecare încape într-o scriere la MTU-ul dat. */
+    /** Cadre [transfer_id:u16][index:u8][count:u8][bucată]; fiecare încape într-o scriere acceptată de gateway. */
     fun split(data: ByteArray, transferId: Int, mtu: Int): List<ByteArray> {
-        val size = maxValue(mtu) - HEADER
+        val size = minOf(maxValue(mtu), MAX_WRITE) - HEADER
         require(size > 0) { "MTU prea mic: $mtu" }
         val count = (data.size + size - 1) / size
         require(count in 1..255) { "Mesaj prea mare pentru BLE: ${data.size} bytes" }
