@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { ChartColumnBig, Beer, FileCheck2, GitCompareArrows, LayoutGrid, ListChecks, Nfc, Send, Siren, Square, Users, X } from 'lucide-react'
+import { ChartColumnBig, Beer, FileCheck2, GitCompareArrows, LayoutGrid, ListChecks, Nfc, Send, Siren, Users, X } from 'lucide-react'
 import './rail.css'
 
 export type AdminTab = 'incidents' | 'people' | 'insights' | 'risk' | 'twin' | 'refill'
 export type Place = 'map' | 'chat' | 'nfc' | 'transmit' | `admin:${AdminTab}`
 
 /** The console's functions, one icon and one word each. Map and Chat stay in the top bar. */
-export function Rail({ place, onGo, admin, guest, redOpen }: { place: Place; onGo: (p: Place) => void; admin: boolean; guest: boolean; redOpen: boolean }) {
+export function Rail({ place, onGo, admin, guest }: { place: Place; onGo: (p: Place) => void; admin: boolean; guest: boolean }) {
   const [open, setOpen] = useState(false) // phones: the list is a sheet behind the Tools button
   const items: [Place, typeof Siren, string][] = [
     // guests see the functions that run on simulated data
@@ -26,7 +26,6 @@ export function Rail({ place, onGo, admin, guest, redOpen }: { place: Place; onG
       <nav className={`rail${open ? ' is-open' : ''}`} aria-label="Functions">
         <button type="button" className="rail-close" onClick={() => setOpen(false)}><X size={20} />Close</button>
         <a className="rail-sos" href="#emergency" aria-label="Emergency mode" onClick={() => setOpen(false)}><Siren size={22} />SOS</a>
-        <a className={`rail-red${redOpen ? ' is-open-card' : ''}`} href="#red-card" onClick={() => setOpen(false)}><Square size={20} fill="currentColor" />Red card</a>
         {items.map(([to, Icon, name]) => (
           <button key={to} type="button" aria-current={place === to ? 'page' : undefined} onClick={() => { setOpen(false); onGo(to) }}>
             <Icon size={20} />{name}
